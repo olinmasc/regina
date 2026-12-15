@@ -44,17 +44,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    // On Vercel serverless, public/ is read-only; return a crisp data URL directly
+    if (process.env.VERCEL === '1') {
+      return NextResponse.json(
+        { url: `data:${file.type};base64,${buffer.toString('base64')}` },
+        { status: 201 }
+      );
     }
 
-    const filename = `${crypto.randomUUID()}.${ext}`;
-    const targetPath = path.join(uploadsDir, filename);
-    const buffer = Buffer.from(await file.arrayBuffer());
-    fs.writeFileSync(targetPath, buffer);
-
-    return NextResponse.json({ url: `/uploads/${filename}` }, { status: 201 });
+    try {
+      const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+      const filename = `${crypto.randomUUID()}.${ext}`;
+      const targetPath = path.join(uploadsDir, filename);
+      fs.writeFileSync(targetPath, buffer);
+      return NextResponse.json({ url: `/uploads/${filename}` }, { status: 201 });
+    } catch {
+      return NextResponse.json(
+        { url: `data:${file.type};base64,${buffer.toString('base64')}` },
+        { status: 201 }
+      );
+    }
   } catch (err) {
     console.error('[POST /api/admin/upload]', err);
     return NextResponse.json(

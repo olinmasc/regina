@@ -31,10 +31,11 @@ yarn-error.log*
 .env*.local
 .env
 
-# local sqlite database & runtime uploads
+# local sqlite database, json store & runtime uploads
 /data/*.db
 /data/*.db-wal
 /data/*.db-shm
+/data/*.json
 /public/uploads/*
 !/public/uploads/.gitkeep
 
