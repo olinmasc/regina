@@ -1,33 +1,145 @@
-export type BodyType =
+export type BodyShape =
   | 'hourglass'
   | 'pear'
   | 'inverted_triangle'
   | 'rectangle'
   | 'apple';
 
+export type BodyType = BodyShape;
+
+export type OccasionType =
+  | 'Office / Work'
+  | 'Casual / Everyday'
+  | 'Dinner / Evening'
+  | 'Wedding / Festive'
+  | 'Formal Event';
+
+export type IndianWearType =
+  | 'Saree'
+  | 'Kurta'
+  | 'Lehenga'
+  | 'Salwar / Churidar'
+  | 'Dupatta'
+  | 'Blouse / Choli'
+  | 'Ethnic Jacket';
+
+export type WesternWearType =
+  | 'Shirt / Top'
+  | 'T-Shirt'
+  | 'Trousers / Pants'
+  | 'Jeans'
+  | 'Skirt'
+  | 'Dress'
+  | 'Blazer / Jacket'
+  | 'Sweater / Cardigan'
+  | 'Shoes'
+  | 'Bag'
+  | 'Jewelry / Accessory';
+
+export type GarmentItemType = IndianWearType | WesternWearType;
+
+export type GarmentSlot =
+  | 'top'
+  | 'bottom'
+  | 'full_outfit'
+  | 'outerwear'
+  | 'footwear'
+  | 'accessory'
+  | 'dupatta';
+
+export type GarmentCulture = 'indian' | 'western' | 'neutral';
+
+export type FormalityLevel =
+  | 'Casual'
+  | 'Smart Casual'
+  | 'Work / Formal'
+  | 'Festive / Evening';
+
+export type GarmentPattern =
+  | 'Solid'
+  | 'Striped'
+  | 'Checked'
+  | 'Floral'
+  | 'Printed'
+  | 'Embroidered'
+  | 'Textured'
+  | 'Unknown';
+
+export type AnalysisStatus =
+  | 'resizing'
+  | 'analyzing'
+  | 'ready'
+  | 'manual'
+  | 'unclear'
+  | 'error';
+
+export interface ImageQualityStats {
+  width: number;
+  height: number;
+  meanLuminance: number;
+  stdDev: number;
+  byteSize: number;
+}
+
+export interface DetectedGarment {
+  id: string;
+  imageDataUrl: string;
+  cutoutDataUrl?: string;
+  cutoutStatus?: 'idle' | 'loading' | 'done' | 'failed';
+  stats?: ImageQualityStats;
+  analysisStatus: AnalysisStatus;
+  analysisError?: string;
+  analysisTimeMs?: number;
+  isClothing: boolean;
+  isClear: boolean;
+  clarityMessage?: string;
+  itemType: GarmentItemType;
+  slot: GarmentSlot;
+  culture: GarmentCulture;
+  color: string;
+  pattern: GarmentPattern;
+  fabric: string;
+  formality: FormalityLevel;
+  shortName: string;
+  confirmed: boolean;
+}
+
+export interface BodyShapeGuide {
+  id: BodyShape;
+  name: string;
+  shortLine: string;
+  summary: string;
+  fitTips: string[];
+  indianWearTips: string[];
+}
+
+export interface OutfitResult {
+  id: string;
+  title: string;
+  garmentIds: string[];
+  reason: string;
+  stylingTip: string;
+  notInClosetSuggestions: string[];
+  affiliatePicks?: AffiliateProduct[];
+}
+
+export interface StylistResultPayload {
+  sessionId: string;
+  mode: 'gemini' | 'rule_based';
+  enoughClothes: boolean;
+  missingMessage?: string;
+  missingItems?: string[];
+  outfits: OutfitResult[];
+  note?: string;
+}
+
+// Legacy/private admin types retained for /admin compatibility
 export type AestheticVibe =
   | 'Executive Power Dressing'
   | 'Old Money Minimalist'
   | 'Contemporary Chic'
   | 'Indo-Western Fusion'
   | 'Evening & Occasion';
-
-export type OccasionType =
-  | 'Boardroom / Executive'
-  | 'Gallery & Cocktail'
-  | 'Wedding & Festive'
-  | 'Weekend Luxury'
-  | 'Intimate Dinner';
-
-export type GarmentCategory =
-  | 'Top'
-  | 'Bottom'
-  | 'Outerwear'
-  | 'Dress'
-  | 'Footwear'
-  | 'Bag'
-  | 'Jewelry'
-  | 'Accessory';
 
 export type ProductCategory =
   | 'Top'
@@ -37,45 +149,6 @@ export type ProductCategory =
   | 'Footwear'
   | 'Bag'
   | 'Jewelry';
-
-export type LookbookCategory =
-  | 'Editorial'
-  | 'Bridal & Occasion'
-  | 'Capsule Wardrobe'
-  | 'Street Luxury';
-
-export type SessionCategory =
-  | 'Corporate Keynotes'
-  | 'Personal Image'
-  | 'Community Impact';
-
-export interface WorkshopSession {
-  id: string;
-  title: string;
-  category: SessionCategory;
-  location: string;
-  audience: string;
-  imageUrl: string;
-  impactSummary: string;
-  caseStudyDetails: string;
-  keyTakeaways: string[];
-  attendeeQuote: string;
-}
-
-export interface SilhouetteBlueprint {
-  id: BodyType;
-  name: string;
-  editorialTitle: string;
-  tagline: string;
-  proportionsSummary: string;
-  idealNecklines: string[];
-  idealHemlines: string[];
-  tailoringCuts: string[];
-  trouserRises: string[];
-  recommendedFabrics: string[];
-  proportionTricks: string[];
-  reginaRule: string;
-}
 
 export interface AffiliateProduct {
   id: string;
@@ -98,7 +171,7 @@ export interface AffiliateProduct {
 export interface LookbookItem {
   id: string;
   title: string;
-  category: LookbookCategory;
+  category: string;
   season: string;
   imageUrl: string;
   aspectRatio: 'tall' | 'portrait' | 'square';
@@ -109,49 +182,15 @@ export interface LookbookItem {
   products?: AffiliateProduct[];
 }
 
-export interface UploadedGarment {
+export interface ConsultationBooking {
   id: string;
-  label: string;
-  category: GarmentCategory;
-  imageDataUrl: string;
-  originalUrl?: string;
-  cutoutApplied?: boolean;
-}
-
-export interface OutfitHotspot {
-  garmentIndex: number;
-  x: number;
-  y: number;
-  note: string;
-}
-
-export interface AffiliateRecommendation {
-  productId: string | null;
-  title: string;
-  brand: string;
-  category: string;
-  priceDisplay: string;
-  imageUrl: string;
-  stylingNote: string;
-  trackedUrl: string;
-  isFallbackSearch: boolean;
-}
-
-export interface CuratedLook {
-  id: string;
-  title: string;
-  mood: string;
-  garmentIndices: number[];
-  hotspots: OutfitHotspot[];
-  whyItFlatters: string;
-  proStylingTweaks: string[];
-  recommendations: AffiliateRecommendation[];
-}
-
-export interface StylistResponse {
-  sessionId: string;
-  mode: 'gemini' | 'atelier_curated';
-  looks: CuratedLook[];
+  name: string;
+  email: string;
+  phone: string;
+  service: string;
+  preferredDate: string;
+  notes: string;
+  createdAt: string;
 }
 
 export interface AnalyticsSummary {
@@ -173,15 +212,4 @@ export interface AnalyticsSummary {
     active: boolean;
   }>;
   recentConsultations: ConsultationBooking[];
-}
-
-export interface ConsultationBooking {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  service: string;
-  preferredDate: string;
-  notes: string;
-  createdAt: string;
 }

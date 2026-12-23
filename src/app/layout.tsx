@@ -1,30 +1,12 @@
 import type { Metadata } from 'next';
-import { Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
-import { SmoothScrollProvider } from '@/components/motion/SmoothScrollProvider';
-import { EditorialCursorProvider } from '@/components/motion/EditorialCursor';
-import { PreloaderCurtain } from '@/components/motion/PreloaderCurtain';
-import { FloatingStylistPill } from '@/components/layout/FloatingStylistPill';
-
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
-  style: ['normal', 'italic'],
-  variable: '--font-serif',
-  display: 'swap',
-});
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
-  variable: '--font-sans',
-  display: 'swap',
-});
+import { Navbar } from '@/components/layout/Navbar';
+import { PreloaderCurtain, SmoothScrollProvider } from '@/components/motion';
 
 export const metadata: Metadata = {
-  title: 'Regina Pinto | Image Consultant, Executive Presence Coach & Personal Stylist',
+  title: 'Regina Pinto | Personal Styling & Image Workshops',
   description:
-    'Style that feels like you. Personalised image consulting, silhouette architecture, corporate workshops, and interactive AI Wardrobe Stylist by Regina Pinto.',
+    'Personal styling, wardrobe help, and image workshops by Regina Pinto.',
   icons: {
     icon: '/images/regina-logo.png',
     apple: '/images/regina-logo.png',
@@ -37,17 +19,24 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${cormorant.variable} ${plusJakarta.variable}`}
-    >
-      <body className="min-h-screen bg-blush text-wine/85 font-sans antialiased">
+    <html lang="en">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+        />
+      </head>
+      <body className="flex min-h-screen flex-col bg-cream text-ink font-sans antialiased">
         <SmoothScrollProvider>
-          <EditorialCursorProvider>
-            <PreloaderCurtain />
-            {children}
-            <FloatingStylistPill />
-          </EditorialCursorProvider>
+          <PreloaderCurtain />
+          <Navbar />
+          <main className="flex-1">{children}</main>
         </SmoothScrollProvider>
       </body>
     </html>

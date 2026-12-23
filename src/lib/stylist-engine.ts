@@ -1,398 +1,503 @@
-import { GoogleGenAI, Type } from '@google/genai';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getActiveProducts } from './db';
-import { SILHOUETTE_BLUEPRINTS } from './silhouettes';
+import { GoogleGenAI, Type } from '@google/genai';
+import { BODY_SHAPE_GUIDES, deriveSlotAndCulture } from './body-shapes';
 import {
-  AestheticVibe,
-  AffiliateProduct,
-  AffiliateRecommendation,
-  BodyType,
-  CuratedLook,
+  BodyShape,
+  DetectedGarment,
+  FormalityLevel,
   OccasionType,
-  UploadedGarment,
+  OutfitResult,
+  StylistResultPayload,
 } from '@/types';
 
-interface StyleRequestParams {
-  bodyType: BodyType;
-  aesthetic: AestheticVibe;
-  occasion: OccasionType;
-  garments: UploadedGarment[];
+const NEUTRAL_COLOR_WORDS = [
+  'black',
+  'white',
+  'ivory',
+  'cream',
+  'beige',
+  'tan',
+  'camel',
+  'grey',
+  'gray',
+  'navy',
+  'brown',
+  'taupe',
+  'nude',
+  'khaki',
+  'charcoal',
+  'gold',
+  'silver',
+];
+
+function isNeutralColor(color: string): boolean {
+  const lower = color.toLowerCase();
+  return NEUTRAL_COLOR_WORDS.some((n) => lower.includes(n));
 }
 
-interface MissingPieceSuggestion {
-  matchedProductId?: string;
-  suggestedTitle: string;
-  suggestedCategory: string;
-  stylistReason: string;
+function colorsWorkWell(colors: string[]): { ok: boolean; score: number } {
+  const cleaned = colors
+    .map((c) => c.trim().toLowerCase())
+    .filter((c) => c && c !== 'unknown');
+  if (cleaned.length <= 1) return { ok: true, score: 2 };
+
+  const uniqueNonNeutrals = Array.from(
+    new Set(cleaned.filter((c) => !isNeutralColor(c)))
+  );
+
+  if (uniqueNonNeutrals.length === 0) return { ok: true, score: 4 }; // all neutrals
+  if (uniqueNonNeutrals.length === 1) return { ok: true, score: 5 }; // neutral + 1 pop colour
+  if (uniqueNonNeutrals.length === 2) {
+    const [a, b] = uniqueNonNeutrals;
+    if (a === b) return { ok: true, score: 4 };
+    // Avoid jarring bright clashes unless classic pairs
+    const classicPairs = [
+      ['blue', 'pink'],
+      ['blue', 'yellow'],
+      ['blue', 'mustard'],
+      ['green', 'pink'],
+      ['green', 'yellow'],
+      ['green', 'red'],
+      ['maroon', 'pink'],
+      ['maroon', 'green'],
+      ['burgundy', 'pink'],
+      ['red', 'pink'],
+      ['purple', 'pink'],
+      ['orange', 'pink'],
+    ];
+    const isClassic = classicPairs.some(
+      ([x, y]) =>
+        (a.includes(x) && b.includes(y)) || (a.includes(y) && b.includes(x))
+    );
+    return { ok: true, score: isClassic ? 3 : 1 };
+  }
+  return { ok: false, score: -2 };
 }
 
-function parseDataUrlOrPublicImage(
+function occasionTargetFormalities(occasion: OccasionType): FormalityLevel[] {
+  switch (occasion) {
+    case 'Office / Work':
+      return ['Work / Formal', 'Smart Casual'];
+    case 'Casual / Everyday':
+      return ['Casual', 'Smart Casual'];
+    case 'Dinner / Evening':
+      return ['Smart Casual', 'Festive / Evening', 'Work / Formal'];
+    case 'Wedding / Festive':
+      return ['Festive / Evening', 'Work / Formal'];
+    case 'Formal Event':
+      return ['Work / Formal', 'Festive / Evening'];
+  }
+}
+
+function formalityRank(f: FormalityLevel): number {
+  switch (f) {
+    case 'Casual':
+      return 0;
+    case 'Smart Casual':
+      return 1;
+    case 'Work / Formal':
+      return 2;
+    case 'Festive / Evening':
+      return 3;
+  }
+}
+
+function itemsCompatible(a: DetectedGarment, b: DetectedGarment): boolean {
+  // Never mix sarees/lehengas with western jeans/t-shirts/trousers/blazers
+  const strictIndian = a.itemType === 'Saree' || a.itemType === 'Lehenga' || b.itemType === 'Saree' || b.itemType === 'Lehenga';
+  if (strictIndian) {
+    const westernConflict =
+      (a.culture === 'western' && a.slot !== 'footwear' && a.slot !== 'accessory') ||
+      (b.culture === 'western' && b.slot !== 'footwear' && b.slot !== 'accessory');
+    if (westernConflict) return false;
+  }
+
+  // Never mix Blouse / Choli with jeans or trousers
+  if (
+    (a.itemType === 'Blouse / Choli' && b.slot === 'bottom' && b.culture === 'western') ||
+    (b.itemType === 'Blouse / Choli' && a.slot === 'bottom' && a.culture === 'western')
+  ) {
+    return false;
+  }
+
+  // Avoid formality gap >= 2 for T-Shirts, Jeans, or Festive / Formal mismatches
+  const diff = Math.abs(formalityRank(a.formality) - formalityRank(b.formality));
+  if (diff >= 3) return false;
+  if (
+    diff >= 2 &&
+    (a.itemType === 'T-Shirt' ||
+      b.itemType === 'T-Shirt' ||
+      a.pattern === 'Printed' ||
+      b.pattern === 'Printed' ||
+      a.formality === 'Festive / Evening' ||
+      b.formality === 'Festive / Evening')
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+export function checkWardrobeCompleteness(
+  garments: DetectedGarment[],
+  occasion: OccasionType
+): {
+  enoughClothes: boolean;
+  missingMessage?: string;
+  missingItems: string[];
+} {
+  const usable = garments.filter((g) => g.isClothing && g.isClear);
+  if (usable.length === 0) {
+    return {
+      enoughClothes: false,
+      missingItems: ['Clear photos of clothes'],
+      missingMessage:
+        'Please upload clear photos of at least one top and one bottom, or one full outfit like a dress, saree, or lehenga.',
+    };
+  }
+
+  const tops = usable.filter((g) => g.slot === 'top');
+  const bottoms = usable.filter((g) => g.slot === 'bottom');
+  const fullOutfits = usable.filter((g) => g.slot === 'full_outfit');
+
+  // Check if at least one full outfit or compatible top+bottom pair exists
+  const hasFull = fullOutfits.length > 0;
+  let hasPair = false;
+  for (const t of tops) {
+    for (const b of bottoms) {
+      if (itemsCompatible(t, b)) {
+        hasPair = true;
+        break;
+      }
+    }
+    if (hasPair) break;
+  }
+
+  if (hasFull || hasPair) {
+    return { enoughClothes: true, missingItems: [] };
+  }
+
+  if (tops.length > 0 && bottoms.length === 0) {
+    const hasKurta = tops.some((t) => t.itemType === 'Kurta');
+    const missingItems = hasKurta
+      ? ['Salwar / Churidar, palazzo, or trousers']
+      : ['Trousers, jeans, or a skirt (or a full dress / saree)'];
+    return {
+      enoughClothes: false,
+      missingItems,
+      missingMessage:
+        occasion === 'Wedding / Festive'
+          ? 'You only uploaded tops. Add a matching bottom (like salwar, churidar, or skirt) or a full outfit (saree, lehenga, or dress) to make a complete look.'
+          : 'You only uploaded tops. Add at least one bottom (trousers, jeans, skirt, or salwar) or a full outfit (dress, saree, or lehenga) so we can build a complete outfit.',
+    };
+  }
+
+  if (bottoms.length > 0 && tops.length === 0) {
+    return {
+      enoughClothes: false,
+      missingItems: ['At least one top, shirt, or kurta'],
+      missingMessage:
+        'You only uploaded bottoms. Add at least one top, shirt, or kurta so we can build a complete outfit.',
+    };
+  }
+
+  if (tops.length > 0 && bottoms.length > 0 && !hasPair) {
+    return {
+      enoughClothes: false,
+      missingItems: ['Matching top or bottom with similar formality'],
+      missingMessage:
+        'The tops and bottoms you uploaded do not match well together (for example, festive Indian wear paired with casual western wear). Add a matching top or bottom to build a complete outfit.',
+    };
+  }
+
+  return {
+    enoughClothes: false,
+    missingItems: ['A top and bottom, or a full outfit (dress, saree, or lehenga)'],
+    missingMessage:
+      'Add a top and bottom—or one full outfit like a dress, saree, or lehenga—so we can put together a complete outfit.',
+  };
+}
+
+function buildPositiveReason(
+  bodyShape: BodyShape,
+  occasion: OccasionType,
+  items: DetectedGarment[]
+): string {
+  const guide = BODY_SHAPE_GUIDES[bodyShape];
+  const hasIndian = items.some((i) => i.culture === 'indian');
+  const mainTip = hasIndian ? guide.indianWearTips[0] : guide.fitTips[0];
+  return `Suits your ${guide.name} body shape for ${occasion.toLowerCase()}. ${mainTip}`;
+}
+
+function buildDeterministicOutfits(
+  bodyShape: BodyShape,
+  occasion: OccasionType,
+  garments: DetectedGarment[]
+): OutfitResult[] {
+  const usable = garments.filter((g) => g.isClothing && g.isClear);
+  const targets = occasionTargetFormalities(occasion);
+
+  const tops = usable.filter((g) => g.slot === 'top');
+  const bottoms = usable.filter((g) => g.slot === 'bottom');
+  const fullOutfits = usable.filter((g) => g.slot === 'full_outfit');
+  const outerwear = usable.filter((g) => g.slot === 'outerwear');
+  const dupattas = usable.filter((g) => g.slot === 'dupatta');
+  const shoes = usable.filter((g) => g.slot === 'footwear');
+  const accessories = usable.filter((g) => g.slot === 'accessory');
+
+  interface Candidate {
+    items: DetectedGarment[];
+    score: number;
+    coreKey: string;
+  }
+
+  const candidates: Candidate[] = [];
+
+  // Full outfits (Saree, Lehenga, Dress)
+  for (const full of fullOutfits) {
+    const combo: DetectedGarment[] = [full];
+    let score = targets.includes(full.formality) ? 6 : 2;
+
+    if (full.itemType === 'Saree' || full.itemType === 'Lehenga') {
+      const blouse = tops.find((t) => t.itemType === 'Blouse / Choli' && itemsCompatible(full, t));
+      if (blouse) {
+        combo.push(blouse);
+        score += 3;
+      }
+      const dup = dupattas.find((d) => itemsCompatible(full, d));
+      if (dup && full.itemType === 'Lehenga') {
+        combo.push(dup);
+        score += 2;
+      }
+    } else {
+      const layer = outerwear.find((o) => itemsCompatible(full, o) && o.culture !== 'indian');
+      if (layer && occasion !== 'Casual / Everyday') {
+        combo.push(layer);
+        score += 2;
+      }
+    }
+
+    const shoe = shoes.find((s) => itemsCompatible(full, s));
+    if (shoe) combo.push(shoe);
+    const acc = accessories.find((a) => itemsCompatible(full, a));
+    if (acc) combo.push(acc);
+
+    const colCheck = colorsWorkWell(combo.map((c) => c.color));
+    score += colCheck.score;
+    candidates.push({ items: combo, score, coreKey: full.id });
+  }
+
+  // Top + Bottom pairings
+  for (const top of tops) {
+    if (top.itemType === 'Blouse / Choli') continue; // reserved for saree/lehenga
+    for (const bottom of bottoms) {
+      if (!itemsCompatible(top, bottom)) continue;
+
+      const combo: DetectedGarment[] = [top, bottom];
+      let score = 0;
+      if (targets.includes(top.formality)) score += 3;
+      if (targets.includes(bottom.formality)) score += 3;
+      if (top.culture === bottom.culture || top.culture === 'neutral' || bottom.culture === 'neutral') {
+        score += 2;
+      }
+
+      // Optional matching dupatta for Indian kurta + salwar
+      if (top.itemType === 'Kurta') {
+        const dup = dupattas.find((d) => itemsCompatible(top, d));
+        if (dup) {
+          combo.push(dup);
+          score += 2;
+        }
+        const ethnicJacket = outerwear.find((o) => o.itemType === 'Ethnic Jacket' && itemsCompatible(top, o));
+        if (ethnicJacket) {
+          combo.push(ethnicJacket);
+          score += 1;
+        }
+      } else {
+        const jacket = outerwear.find((o) => o.itemType === 'Blazer / Jacket' && itemsCompatible(top, o) && itemsCompatible(bottom, o));
+        if (jacket && (occasion === 'Office / Work' || occasion === 'Formal Event' || occasion === 'Dinner / Evening')) {
+          combo.push(jacket);
+          score += 2;
+        }
+      }
+
+      const shoe = shoes.find((s) => itemsCompatible(top, s) && itemsCompatible(bottom, s));
+      if (shoe) {
+        combo.push(shoe);
+        score += 1;
+      }
+      const acc = accessories.find((a) => itemsCompatible(top, a));
+      if (acc) combo.push(acc);
+
+      const colCheck = colorsWorkWell(combo.map((c) => c.color));
+      score += colCheck.score;
+      candidates.push({
+        items: combo,
+        score,
+        coreKey: `${top.id}::${bottom.id}`,
+      });
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+
+  const selected: Candidate[] = [];
+  const seenKeys = new Set<string>();
+  for (const cand of candidates) {
+    if (seenKeys.has(cand.coreKey)) continue;
+    seenKeys.add(cand.coreKey);
+    selected.push(cand);
+    if (selected.length >= 3) break;
+  }
+
+  return selected.map((cand, idx) => {
+    const hasShoes = cand.items.some((i) => i.slot === 'footwear');
+    const hasBlouse = cand.items.some((i) => i.itemType === 'Blouse / Choli');
+    const hasSareeOrLehenga = cand.items.some(
+      (i) => i.itemType === 'Saree' || i.itemType === 'Lehenga'
+    );
+    const hasDupatta = cand.items.some((i) => i.slot === 'dupatta');
+    const hasKurta = cand.items.some((i) => i.itemType === 'Kurta');
+    const hasAccessory = cand.items.some((i) => i.slot === 'accessory');
+
+    const notInCloset: string[] = [];
+    if (hasSareeOrLehenga && !hasBlouse) {
+      notInCloset.push('A fitted matching blouse (not in your closet)');
+    }
+    if ((hasKurta || cand.items.some((i) => i.itemType === 'Lehenga')) && !hasDupatta) {
+      notInCloset.push('A light matching dupatta (not in your closet)');
+    }
+    if (!hasShoes) {
+      notInCloset.push(
+        hasSareeOrLehenga || hasKurta
+          ? 'Simple neutral sandals or juttis (not in your closet)'
+          : 'Comfortable neutral shoes or flats (not in your closet)'
+      );
+    }
+    if (!hasAccessory && occasion !== 'Casual / Everyday') {
+      notInCloset.push('Simple earrings or a small clutch bag (not in your closet)');
+    }
+
+    const titleParts = cand.items
+      .filter((i) => i.slot === 'full_outfit' || i.slot === 'top')
+      .map((i) => i.shortName || `${i.color} ${i.itemType}`);
+
+    return {
+      id: `outfit-${idx + 1}-${crypto.randomUUID().slice(0, 6)}`,
+      title: titleParts[0] || `Outfit ${idx + 1}`,
+      garmentIds: cand.items.map((i) => i.id),
+      reason: buildPositiveReason(bodyShape, occasion, cand.items),
+      stylingTip: hasSareeOrLehenga
+        ? 'Keep pleats neat and pair with light jewelry so the fabric stays the focus.'
+        : 'Tuck the front neatly or roll sleeves slightly for a relaxed, put-together look.',
+      notInClosetSuggestions: notInCloset.slice(0, 2),
+    };
+  });
+}
+
+function parseImageForGemini(
   imageDataUrl: string
 ): { mimeType: string; data: string } | null {
   if (imageDataUrl.startsWith('data:image/')) {
-    const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-    if (!match) return null;
-    return { mimeType: match[1], data: match[2] };
+    const m = imageDataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/i);
+    if (!m) return null;
+    return { mimeType: m[1] === 'image/jpg' ? 'image/jpeg' : m[1], data: m[2] };
   }
-
-  if (imageDataUrl.startsWith('/images/') || imageDataUrl.startsWith('/uploads/')) {
-    const absPath = path.join(process.cwd(), 'public', imageDataUrl.replace(/^\//, ''));
-    if (fs.existsSync(absPath)) {
-      const ext = path.extname(absPath).toLowerCase();
-      const mimeType =
-        ext === '.png'
-          ? 'image/png'
-          : ext === '.webp'
-            ? 'image/webp'
-            : 'image/jpeg';
-      const data = fs.readFileSync(absPath).toString('base64');
-      return { mimeType, data };
+  if (imageDataUrl.startsWith('/images/')) {
+    const abs = path.join(process.cwd(), 'public', imageDataUrl.replace(/^\//, ''));
+    if (fs.existsSync(abs)) {
+      const ext = path.extname(abs).toLowerCase();
+      return {
+        mimeType: ext === '.png' ? 'image/png' : 'image/jpeg',
+        data: fs.readFileSync(abs).toString('base64'),
+      };
     }
   }
   return null;
 }
 
-export function matchCatalogProducts(params: {
-  suggestion: MissingPieceSuggestion;
-  bodyType: BodyType;
-  aesthetic: AestheticVibe;
-  catalog: AffiliateProduct[];
-  excludeProductIds: Set<string>;
-}): AffiliateRecommendation {
-  const { suggestion, bodyType, aesthetic, catalog, excludeProductIds } = params;
-
-  // Exact ID match if Gemini selected a valid catalog ID
-  if (suggestion.matchedProductId) {
-    const exact = catalog.find(
-      (p) => p.id === suggestion.matchedProductId && !excludeProductIds.has(p.id)
-    );
-    if (exact) {
+export async function generateClosetOutfits(params: {
+  bodyShape: BodyShape;
+  occasion: OccasionType;
+  garments: DetectedGarment[];
+}): Promise<Omit<StylistResultPayload, 'sessionId'>> {
+  const { bodyShape, occasion, garments } = params;
+  const usable = garments
+    .filter((g) => g.isClothing && g.isClear)
+    .map((g) => {
+      const derived = deriveSlotAndCulture(g.itemType);
       return {
-        productId: exact.id,
-        title: exact.title,
-        brand: exact.brand,
-        category: exact.category,
-        priceDisplay: exact.priceDisplay,
-        imageUrl: exact.imageUrl,
-        stylingNote: suggestion.stylistReason || exact.stylingNote,
-        trackedUrl: `/api/track-click/${exact.id}`,
-        isFallbackSearch: false,
+        ...g,
+        slot: g.slot || derived.slot,
+        culture: g.culture || derived.culture,
       };
-    }
-  }
-
-  const targetCat = suggestion.suggestedCategory.toLowerCase();
-  const titleWords = suggestion.suggestedTitle
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((w) => w.length > 3);
-
-  let bestProduct: AffiliateProduct | null = null;
-  let bestScore = -1;
-
-  for (const product of catalog) {
-    if (excludeProductIds.has(product.id)) continue;
-    let score = 0;
-    if (product.category.toLowerCase() === targetCat) score += 5;
-    if (product.bodyTypes.includes(bodyType)) score += 3;
-    if (product.aestheticTags.includes(aesthetic)) score += 3;
-
-    const hay = `${product.title} ${product.brand} ${product.stylingNote}`.toLowerCase();
-    for (const word of titleWords) {
-      if (hay.includes(word)) score += 2;
-    }
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestProduct = product;
-    }
-  }
-
-  if (bestProduct && bestScore >= 4) {
-    return {
-      productId: bestProduct.id,
-      title: bestProduct.title,
-      brand: bestProduct.brand,
-      category: bestProduct.category,
-      priceDisplay: bestProduct.priceDisplay,
-      imageUrl: bestProduct.imageUrl,
-      stylingNote: suggestion.stylistReason || bestProduct.stylingNote,
-      trackedUrl: `/api/track-click/${bestProduct.id}`,
-      isFallbackSearch: false,
-    };
-  }
-
-  // Fallback to any remaining active product matching bodyType or aesthetic if catalog has items
-  const secondary = catalog.find(
-    (p) =>
-      !excludeProductIds.has(p.id) &&
-      (p.bodyTypes.includes(bodyType) || p.aestheticTags.includes(aesthetic))
-  );
-  if (secondary) {
-    return {
-      productId: secondary.id,
-      title: secondary.title,
-      brand: secondary.brand,
-      category: secondary.category,
-      priceDisplay: secondary.priceDisplay,
-      imageUrl: secondary.imageUrl,
-      stylingNote: suggestion.stylistReason || secondary.stylingNote,
-      trackedUrl: `/api/track-click/${secondary.id}`,
-      isFallbackSearch: false,
-    };
-  }
-
-  // Graceful curated search fallback if catalog is empty/exhausted
-  const query = encodeURIComponent(suggestion.suggestedTitle);
-  return {
-    productId: null,
-    title: suggestion.suggestedTitle,
-    brand: 'Curated Atelier Edit',
-    category: suggestion.suggestedCategory,
-    priceDisplay: 'Curated Search',
-    imageUrl: '/images/prod-camel-blazer.jpg',
-    stylingNote: suggestion.stylistReason,
-    trackedUrl: `https://luxe.ajio.com/search/?text=${query}`,
-    isFallbackSearch: true,
-  };
-}
-
-function buildHotspotsForIndices(
-  indices: number[],
-  garments: UploadedGarment[]
-): Array<{ garmentIndex: number; x: number; y: number; note: string }> {
-  const anchors = [
-    { x: 26, y: 30 },
-    { x: 70, y: 32 },
-    { x: 34, y: 68 },
-    { x: 72, y: 70 },
-  ];
-  return indices.slice(0, 4).map((gIdx, pos) => {
-    const garment = garments[gIdx];
-    const anchor = anchors[pos % anchors.length];
-    return {
-      garmentIndex: gIdx,
-      x: anchor.x,
-      y: anchor.y,
-      note: garment
-        ? `${garment.label} (${garment.category}) — anchor piece for balanced silhouette line.`
-        : 'Key wardrobe foundation piece.',
-    };
-  });
-}
-
-function generateAtelierFallbackLooks(
-  params: StyleRequestParams,
-  catalog: AffiliateProduct[]
-): CuratedLook[] {
-  const { bodyType, aesthetic, occasion, garments } = params;
-  const blueprint = SILHOUETTE_BLUEPRINTS[bodyType];
-  const n = garments.length;
-
-  const byCategory = (cats: string[]) =>
-    garments
-      .map((g, idx) => ({ g, idx }))
-      .filter(({ g }) => cats.includes(g.category))
-      .map(({ idx }) => idx);
-
-  const tops = byCategory(['Top', 'Dress']);
-  const bottoms = byCategory(['Bottom']);
-  const outerwear = byCategory(['Outerwear']);
-  const footwear = byCategory(['Footwear', 'Bag', 'Jewelry', 'Accessory']);
-
-  const pickSubset = (preferred: number[], minCount: number, offset: number): number[] => {
-    const set = new Set<number>(preferred);
-    for (let i = 0; i < n && set.size < Math.min(minCount, n); i++) {
-      set.add((i + offset) % n);
-    }
-    return Array.from(set).slice(0, 4);
-  };
-
-  const look1Indices = pickSubset(
-    [...outerwear.slice(0, 1), ...tops.slice(0, 1), ...bottoms.slice(0, 1), ...footwear.slice(0, 1)],
-    Math.min(4, n),
-    0
-  );
-  const look2Indices = pickSubset(
-    [...tops.slice(-1), ...bottoms.slice(-1), ...footwear.slice(0, 1)],
-    Math.min(3, n),
-    1
-  );
-  const look3Indices = pickSubset(
-    [...outerwear.slice(-1), ...bottoms.slice(0, 1), ...tops.slice(0, 1)],
-    Math.min(3, n),
-    2
-  );
-
-  const usedProductIds = new Set<string>();
-
-  const buildRecs = (suggestions: MissingPieceSuggestion[]): AffiliateRecommendation[] =>
-    suggestions.map((suggestion) => {
-      const rec = matchCatalogProducts({
-        suggestion,
-        bodyType,
-        aesthetic,
-        catalog,
-        excludeProductIds: usedProductIds,
-      });
-      if (rec.productId) usedProductIds.add(rec.productId);
-      return rec;
     });
 
-  const lookConfigs: Array<{
-    title: string;
-    mood: string;
-    indices: number[];
-    whyItFlatters: string;
-    proStylingTweaks: string[];
-    suggestions: MissingPieceSuggestion[];
-  }> = [
-    {
-      title: `The ${aesthetic.split(' ')[0]} Column`,
-      mood: `${occasion} · Architectural Poise`,
-      indices: look1Indices,
-      whyItFlatters: `For your ${blueprint.name} silhouette (${blueprint.editorialTitle}), this pairing creates an unbroken vertical line while honoring ${blueprint.idealNecklines[0].toLowerCase()} framing. ${blueprint.reginaRule}`,
-      proStylingTweaks: [
-        'Execute a crisp French tuck at the true waist to lengthen the leg line without adding midsection bulk.',
-        'Push structured blazer sleeves to mid-forearm so the wrist bone remains visible—signaling effortless executive ease.',
-        'Use deliberate tonal contrast near the face (blush ivory, dusty rose, or burgundy accents) to draw visual authority upward.',
-      ],
-      suggestions: [
-        {
-          matchedProductId: outerwear.length === 0 ? 'prod-camel-blazer' : 'prod-single-blazer',
-          suggestedTitle: 'Double-Breasted Camel Wool Blazer',
-          suggestedCategory: 'Outerwear',
-          stylistReason: `Anchors your ${aesthetic} palette and introduces crisp geometry tailored to ${occasion}.`,
-        },
-        {
-          matchedProductId: 'prod-slingback-heels',
-          suggestedTitle: 'Pointed Leather Kitten Slingbacks',
-          suggestedCategory: 'Footwear',
-          stylistReason: `Extends the lower silhouette line with understated ${blueprint.name} proportion harmony.`,
-        },
-      ],
-    },
-    {
-      title: 'Tonal Silk & Tailored Ease',
-      mood: `${occasion} · Quiet Luxury`,
-      indices: look2Indices,
-      whyItFlatters: `Combining fluid texture against structured drape highlights your ${blueprint.name} strengths: ${blueprint.proportionsSummary.split('.')[0]}. Pairing ${blueprint.recommendedFabrics[0]} against clean tailoring delivers effortless authority.`,
-      proStylingTweaks: [
-        'Leave the collar open or style a soft drape at the neckline to frame the collarbone and project warmth with authority.',
-        'Ground fluid lower hemlines with a sleek pointed-toe silhouette to anchor your stride.',
-        'Limit wrist and ear hardware to one sculptural champagne gold accent so your presence stays intentional and uncluttered.',
-      ],
-      suggestions: [
-        {
-          matchedProductId: 'prod-gold-cuff',
-          suggestedTitle: 'Brushed Champagne Sculptural Cuff',
-          suggestedCategory: 'Jewelry',
-          stylistReason: `Brings warm champagne luminosity to your wrists while keeping the neckline uncluttered.`,
-        },
-        {
-          matchedProductId: bottoms.length < 2 ? 'prod-pleated-trousers' : 'prod-satin-midi',
-          suggestedTitle: 'High-Waisted Charcoal Pleated Trousers',
-          suggestedCategory: 'Bottom',
-          stylistReason: `Introduces editorial drape calibrated for ${blueprint.idealHemlines[0].toLowerCase()}.`,
-        },
-      ],
-    },
-    {
-      title: 'After-Hours Atelier Edit',
-      mood: `${occasion} · Elevated Contrast`,
-      indices: look3Indices,
-      whyItFlatters: `Engineered around ${blueprint.tailoringCuts[0].toLowerCase()}, this third look transitions seamlessly into evening lighting while preserving clean waist-to-hip rhythm.`,
-      proStylingTweaks: [
-        'Drape your outer layer loosely over the shoulders on arrival for an immediate Vogue editorial silhouette.',
-        'Define the waist subtly with a slim calfskin belt over knitwear or open blazer lapels.',
-        'Use monochrome footwear to avoid visual breaks at the ankle.',
-      ],
-      suggestions: [
-        {
-          matchedProductId: 'prod-tailored-vest',
-          suggestedTitle: 'Chalk White Tailored Linen Waistcoat',
-          suggestedCategory: 'Top',
-          stylistReason: `Sculpts crisp waist architecture to elevate existing closet separates for ${occasion}.`,
-        },
-        {
-          matchedProductId: 'prod-silk-blouse',
-          suggestedTitle: 'Champagne Draped Mulberry Silk Blouse',
-          suggestedCategory: 'Top',
-          stylistReason: `Adds luminous texture next to the skin and elevates dark tailored staples.`,
-        },
-      ],
-    },
-  ];
+  // Always check wearability / completeness first!
+  const check = checkWardrobeCompleteness(usable, occasion);
+  if (!check.enoughClothes) {
+    return {
+      mode: process.env.GEMINI_API_KEY?.trim() ? 'gemini' : 'rule_based',
+      enoughClothes: false,
+      missingMessage: check.missingMessage,
+      missingItems: check.missingItems,
+      outfits: [],
+    };
+  }
 
-  return lookConfigs.map((cfg, idx) => ({
-    id: `look-${idx + 1}-${crypto.randomUUID().slice(0, 6)}`,
-    title: cfg.title,
-    mood: cfg.mood,
-    garmentIndices: cfg.indices,
-    hotspots: buildHotspotsForIndices(cfg.indices, garments),
-    whyItFlatters: cfg.whyItFlatters,
-    proStylingTweaks: cfg.proStylingTweaks,
-    recommendations: buildRecs(cfg.suggestions),
-  }));
-}
-
-export async function generateStyledLooks(
-  params: StyleRequestParams
-): Promise<{ looks: CuratedLook[]; mode: 'gemini' | 'atelier_curated' }> {
-  const catalog = getActiveProducts();
+  const ruleBasedOutfits = buildDeterministicOutfits(bodyShape, occasion, usable);
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {
     return {
-      looks: generateAtelierFallbackLooks(params, catalog),
-      mode: 'atelier_curated',
+      mode: 'rule_based',
+      enoughClothes: true,
+      outfits: ruleBasedOutfits,
+      note:
+        ruleBasedOutfits.length < 3
+          ? `Found ${ruleBasedOutfits.length} complete outfit${ruleBasedOutfits.length === 1 ? '' : 's'} from your uploaded items. Upload more tops, bottoms, or full outfits for additional combinations.`
+          : undefined,
     };
   }
 
   try {
     const ai = new GoogleGenAI({ apiKey });
-    const blueprint = SILHOUETTE_BLUEPRINTS[params.bodyType];
-
-    const catalogPromptSummary = catalog
-      .map(
-        (p) =>
-          `- id="${p.id}" | brand="${p.brand}" | title="${p.title}" | category="${p.category}" | price="${p.priceDisplay}" | bodyTypes=[${p.bodyTypes.join(',')}] | aesthetics=[${p.aestheticTags.join(',')}]`
-      )
-      .join('\n');
-
-    const garmentListSummary = params.garments
-      .map((g, idx) => `Garment [${idx}]: "${g.label}" (category: ${g.category})`)
-      .join('\n');
-
-    const promptText = `You are Regina Pinto—certified Image Consultant, Executive Presence Coach, and Personal Stylist.
-Analyze the client's uploaded wardrobe images and compose EXACTLY 3 distinct, cohesive luxury outfits tailored to:
-- Body Architecture: ${blueprint.name} (${blueprint.editorialTitle}) — ${blueprint.proportionsSummary}
-- Target Aesthetic: ${params.aesthetic}
-- Occasion: ${params.occasion}
-
-Client's Uploaded Garments (referenced by 0-based index):
-${garmentListSummary}
-
-Regina's Active Affiliate Catalog (ALWAYS prioritize matching 1-2 items per look from this catalog using exact "matchedProductId" when suitable):
-${catalogPromptSummary}
-
-Rules:
-1. Each of the 3 looks MUST combine 2 to 4 garment indices from the client's uploaded garments (valid indices: 0 to ${params.garments.length - 1}).
-2. Write "whyItFlatters" in Regina Pinto's authoritative Image Consultant voice explaining proportion balance specifically for ${blueprint.name}.
-3. Provide 3 concise, actionable "proStylingTweaks" per look covering layering, tucking, color psychology, and accessory discipline.
-4. Include 1 hotspot per included garment with normalized x,y coordinates (15 to 85) and a concise placement/styling note.
-5. For "missingPieces", suggest 1-2 elevated capsule pieces that complete the look—referencing an exact catalog "matchedProductId" whenever one fits, and explaining why in "stylistReason".`;
+    const shapeGuide = BODY_SHAPE_GUIDES[bodyShape];
 
     const parts: Array<
       { text: string } | { inlineData: { mimeType: string; data: string } }
-    > = [{ text: promptText }];
+    > = [
+      {
+        text: `You are Regina Pinto, a friendly, practical personal stylist.
+Create up to 3 complete, wearable outfits ONLY from the user's confirmed clothing items below.
 
-    for (const g of params.garments) {
-      const parsed = parseDataUrlOrPublicImage(g.imageDataUrl);
-      if (parsed) {
-        parts.push({ inlineData: parsed });
+User profile:
+- Body shape: ${shapeGuide.name} (${shapeGuide.summary})
+- Occasion: ${occasion}
+
+Strict rules:
+1. EVERY outfit MUST use ONLY valid garmentIds from the items provided below. NEVER invent items inside garmentIds.
+2. EVERY outfit must be complete and wearable: either a full outfit (Saree, Lehenga, Dress) OR a Top paired with a Bottom (plus optional outerwear, dupatta, shoes, bag, jewelry).
+3. Respect Indian vs Western pairing (never pair a Saree/Lehenga with jeans or t-shirts).
+4. Match colours and formality to the occasion (${occasion}).
+5. If fewer than 3 genuinely good complete outfits exist, return ONLY the good ones (1 or 2). Never force weak or mismatched looks.
+6. Write ONE short, plain-English positive reason per outfit tailored to the user's body shape and occasion. NEVER make negative comments about the user's body. Avoid fashion jargon like "silhouette", "atelier", "architecture", or "curated".
+7. Put any extra optional item ideas (like neutral sandals or a matching dupatta) ONLY in "notInClosetSuggestions" and always end each phrase with "(not in your closet)".
+
+Confirmed items:`,
+      },
+    ];
+
+    // Interleave each item's metadata immediately before its photo to prevent index drift
+    for (const g of usable) {
+      parts.push({
+        text: `Item ID: "${g.id}" | Name: "${g.shortName}" | Type: ${g.itemType} | Slot: ${g.slot} | Colour: ${g.color} | Pattern: ${g.pattern} | Fabric: ${g.fabric} | Formality: ${g.formality}`,
+      });
+      const parsedImg = parseImageForGemini(g.imageDataUrl);
+      if (parsedImg) {
+        parts.push({ inlineData: parsedImg });
       }
     }
 
@@ -404,159 +509,115 @@ Rules:
         responseSchema: {
           type: Type.OBJECT,
           properties: {
-            looks: {
+            outfits: {
               type: Type.ARRAY,
               items: {
                 type: Type.OBJECT,
                 properties: {
                   title: { type: Type.STRING },
-                  mood: { type: Type.STRING },
-                  garmentIndices: {
-                    type: Type.ARRAY,
-                    items: { type: Type.INTEGER },
-                  },
-                  hotspots: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        garmentIndex: { type: Type.INTEGER },
-                        x: { type: Type.NUMBER },
-                        y: { type: Type.NUMBER },
-                        note: { type: Type.STRING },
-                      },
-                      required: ['garmentIndex', 'x', 'y', 'note'],
-                    },
-                  },
-                  whyItFlatters: { type: Type.STRING },
-                  proStylingTweaks: {
+                  garmentIds: {
                     type: Type.ARRAY,
                     items: { type: Type.STRING },
                   },
-                  missingPieces: {
+                  reason: { type: Type.STRING },
+                  stylingTip: { type: Type.STRING },
+                  notInClosetSuggestions: {
                     type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        matchedProductId: { type: Type.STRING },
-                        suggestedTitle: { type: Type.STRING },
-                        suggestedCategory: { type: Type.STRING },
-                        stylistReason: { type: Type.STRING },
-                      },
-                      required: [
-                        'suggestedTitle',
-                        'suggestedCategory',
-                        'stylistReason',
-                      ],
-                    },
+                    items: { type: Type.STRING },
                   },
                 },
                 required: [
                   'title',
-                  'mood',
-                  'garmentIndices',
-                  'hotspots',
-                  'whyItFlatters',
-                  'proStylingTweaks',
-                  'missingPieces',
+                  'garmentIds',
+                  'reason',
+                  'stylingTip',
+                  'notInClosetSuggestions',
                 ],
               },
             },
+            note: { type: Type.STRING },
           },
-          required: ['looks'],
+          required: ['outfits'],
         },
       },
     });
 
     const rawText = response.text;
-    if (!rawText) {
-      throw new Error('Empty Gemini response');
-    }
+    if (!rawText) throw new Error('Empty response from AI');
 
     const parsedJson = JSON.parse(rawText) as {
-      looks: Array<{
+      outfits: Array<{
         title: string;
-        mood: string;
-        garmentIndices: number[];
-        hotspots: Array<{
-          garmentIndex: number;
-          x: number;
-          y: number;
-          note: string;
-        }>;
-        whyItFlatters: string;
-        proStylingTweaks: string[];
-        missingPieces: MissingPieceSuggestion[];
+        garmentIds: string[];
+        reason: string;
+        stylingTip: string;
+        notInClosetSuggestions: string[];
       }>;
+      note?: string;
     };
 
-    if (!Array.isArray(parsedJson.looks) || parsedJson.looks.length === 0) {
-      throw new Error('Invalid looks array from Gemini');
+    const validIdMap = new Map<string, DetectedGarment>();
+    for (const g of usable) validIdMap.set(g.id, g);
+
+    // Server-side validation: keep only outfits with real uploaded IDs & complete wearability
+    const validated: OutfitResult[] = [];
+    for (let i = 0; i < (parsedJson.outfits || []).length; i++) {
+      const o = parsedJson.outfits[i];
+      const realIds = Array.from(
+        new Set((o.garmentIds || []).filter((id) => validIdMap.has(id)))
+      );
+      const comboItems = realIds.map((id) => validIdMap.get(id)!);
+      const isComplete =
+        comboItems.some((c) => c.slot === 'full_outfit') ||
+        (comboItems.some((c) => c.slot === 'top') &&
+          comboItems.some((c) => c.slot === 'bottom'));
+      if (!isComplete) continue;
+
+      validated.push({
+        id: `outfit-${i + 1}-${crypto.randomUUID().slice(0, 6)}`,
+        title: o.title,
+        garmentIds: realIds,
+        reason: o.reason,
+        stylingTip: o.stylingTip,
+        notInClosetSuggestions: (o.notInClosetSuggestions || [])
+          .slice(0, 2)
+          .map((s) =>
+            s.toLowerCase().includes('not in your closet')
+              ? s
+              : `${s} (not in your closet)`
+          ),
+      });
+      if (validated.length >= 3) break;
     }
 
-    const usedProductIds = new Set<string>();
-    const looks: CuratedLook[] = parsedJson.looks.slice(0, 3).map((look, idx) => {
-      const validIndices = Array.from(
-        new Set(
-          (look.garmentIndices || []).filter(
-            (i) => Number.isInteger(i) && i >= 0 && i < params.garments.length
-          )
-        )
-      );
-      const finalIndices =
-        validIndices.length > 0
-          ? validIndices
-          : params.garments.map((_, i) => i).slice(0, Math.min(3, params.garments.length));
-
-      const hotspots =
-        Array.isArray(look.hotspots) && look.hotspots.length > 0
-          ? look.hotspots
-              .filter(
-                (h) =>
-                  Number.isInteger(h.garmentIndex) &&
-                  finalIndices.includes(h.garmentIndex)
-              )
-              .map((h) => ({
-                garmentIndex: h.garmentIndex,
-                x: Math.min(88, Math.max(12, h.x)),
-                y: Math.min(88, Math.max(12, h.y)),
-                note: h.note,
-              }))
-          : buildHotspotsForIndices(finalIndices, params.garments);
-
-      const recs = (look.missingPieces || []).slice(0, 2).map((mp) => {
-        const rec = matchCatalogProducts({
-          suggestion: mp,
-          bodyType: params.bodyType,
-          aesthetic: params.aesthetic,
-          catalog,
-          excludeProductIds: usedProductIds,
-        });
-        if (rec.productId) usedProductIds.add(rec.productId);
-        return rec;
-      });
-
+    if (validated.length === 0) {
       return {
-        id: `look-${idx + 1}-${crypto.randomUUID().slice(0, 6)}`,
-        title: look.title,
-        mood: look.mood,
-        garmentIndices: finalIndices,
-        hotspots:
-          hotspots.length > 0
-            ? hotspots
-            : buildHotspotsForIndices(finalIndices, params.garments),
-        whyItFlatters: look.whyItFlatters,
-        proStylingTweaks: (look.proStylingTweaks || []).slice(0, 4),
-        recommendations: recs,
+        mode: 'rule_based',
+        enoughClothes: ruleBasedOutfits.length > 0,
+        outfits: ruleBasedOutfits,
+        missingMessage:
+          ruleBasedOutfits.length === 0 ? check.missingMessage : undefined,
+        missingItems: ruleBasedOutfits.length === 0 ? check.missingItems : undefined,
       };
-    });
+    }
 
-    return { looks, mode: 'gemini' };
-  } catch (err) {
-    console.warn('[stylist-engine] Falling back to Atelier Curated mode:', err);
     return {
-      looks: generateAtelierFallbackLooks(params, catalog),
-      mode: 'atelier_curated',
+      mode: 'gemini',
+      enoughClothes: true,
+      outfits: validated,
+      note:
+        parsedJson.note ||
+        (validated.length < 3
+          ? `Showing ${validated.length} complete outfit${validated.length === 1 ? '' : 's'} from what you uploaded.`
+          : undefined),
+    };
+  } catch (err) {
+    console.warn('[stylist-engine] Gemini call failed, using deterministic matcher:', err);
+    return {
+      mode: 'rule_based',
+      enoughClothes: true,
+      outfits: ruleBasedOutfits,
+      note: 'Matched using your confirmed clothing details (AI service was temporarily unavailable).',
     };
   }
 }

@@ -3,45 +3,59 @@
 @tailwind utilities;
 
 :root {
-  --bg-blush: #faf3f0;
-  --surface-blush-soft: #f4e6e1;
-  --surface-dusty: #e8cfc8;
-  --accent-rose: #bd8f87;
-  --accent-burgundy: #793f49;
-  --ink-wine: #38272b;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
 html {
-  background-color: #faf3f0;
-  color: #5a4448;
-  scroll-behavior: auto;
+  background-color: #faf8f5;
+  color: #1f1f1f;
+  font-size: 16px;
 }
 
 body {
-  background-color: #faf3f0;
-  color: #5a4448;
+  background-color: #faf8f5;
+  color: #1f1f1f;
   font-family: var(--font-sans), system-ui, sans-serif;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
 h2,
 h3,
 h4 {
-  color: #38272b;
+  color: #1f1f1f;
 }
 
 ::selection {
-  background-color: rgba(121, 63, 73, 0.2);
-  color: #38272b;
+  background-color: rgba(121, 63, 73, 0.18);
+  color: #1f1f1f;
 }
 
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+@keyframes editorialShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+
+.editorial-shimmer {
+  background: linear-gradient(
+    90deg,
+    #f2ece4 0%,
+    #faf6f0 45%,
+    #ebe3d8 70%,
+    #f2ece4 100%
+  );
+  background-size: 200% 100%;
+  animation: editorialShimmer 1.45s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-shimmer {
+    animation: none;
+  }
 }

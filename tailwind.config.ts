@@ -9,20 +9,19 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        blush: '#FAF3F0',
-        blushSoft: '#F4E6E1',
-        dusty: '#E8CFC8',
-        rose: '#BD8F87',
-        burgundy: '#793F49',
-        wine: '#38272B',
+        cream: '#FAF8F5',
+        surface: '#FFFFFF',
+        blush: '#F5ECE8',
+        rose: '#C99D96',
+        ink: '#1F1F1F',
+        muted: '#57534E',
+        line: '#E6E1D9',
+        accent: '#793F49',
+        accentDark: '#5E2F38',
       },
       fontFamily: {
         serif: ['var(--font-serif)', 'Georgia', 'serif'],
         sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
-      },
-      letterSpacing: {
-        editorial: '0.22em',
-        luxury: '0.14em',
       },
     },
   },

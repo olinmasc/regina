@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { BarChart3, MousePointerClick, Sparkles, TrendingUp } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { AnalyticsSummary } from '@/types';
 
 interface AnalyticsDashboardProps {
@@ -9,161 +9,148 @@ interface AnalyticsDashboardProps {
 }
 
 export function AnalyticsDashboard({ analytics }: AnalyticsDashboardProps) {
-  const maxGarmentCount = Math.max(
+  const maxCount = Math.max(
     1,
     ...analytics.garmentDistribution.map((g) => g.count)
   );
 
   return (
-    <div className="space-y-8">
-      {/* KPI Grid */}
+    <div className="space-y-6">
+      {/* KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-dusty bg-blushSoft p-5">
-          <div className="flex items-center justify-between text-wine/75">
-            <span className="text-[10px] uppercase tracking-[0.22em]">
-              AI Styling Sessions
-            </span>
-            <Sparkles className="h-4 w-4 text-burgundy" />
-          </div>
-          <p className="mt-3 font-serif text-4xl font-light text-wine">
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <p className="text-xs text-muted">Stylist sessions</p>
+          <p className="mt-2 font-serif text-3xl text-ink">
             {analytics.totalSessions}
           </p>
-          <p className="mt-1 text-xs text-wine/70">
-            Completed outfit curations
-          </p>
         </div>
-
-        <div className="rounded-2xl border border-dusty bg-blushSoft p-5">
-          <div className="flex items-center justify-between text-wine/75">
-            <span className="text-[10px] uppercase tracking-[0.22em]">
-              Affiliate Clicks
-            </span>
-            <MousePointerClick className="h-4 w-4 text-burgundy" />
-          </div>
-          <p className="mt-3 font-serif text-4xl font-light text-wine">
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <p className="text-xs text-muted">Affiliate clicks</p>
+          <p className="mt-2 font-serif text-3xl text-accent">
             {analytics.totalClicks}
           </p>
-          <p className="mt-1 text-xs text-wine/70">
-            Across {analytics.totalImpressions.toLocaleString()} impressions
-          </p>
         </div>
-
-        <div className="rounded-2xl border border-dusty bg-blushSoft p-5">
-          <div className="flex items-center justify-between text-wine/75">
-            <span className="text-[10px] uppercase tracking-[0.22em]">
-              Portfolio CTR
-            </span>
-            <TrendingUp className="h-4 w-4 text-burgundy" />
-          </div>
-          <p className="mt-3 font-serif text-4xl font-light text-wine">
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <p className="text-xs text-muted">Click-through rate</p>
+          <p className="mt-2 font-serif text-3xl text-ink">
             {analytics.overallCtr}%
           </p>
-          <p className="mt-1 text-xs text-wine/70">
-            Clicks / AI &amp; archive impressions
-          </p>
         </div>
-
-        <div className="rounded-2xl border border-dusty bg-blushSoft p-5">
-          <div className="flex items-center justify-between text-wine/75">
-            <span className="text-[10px] uppercase tracking-[0.22em]">
-              Active Catalog
-            </span>
-            <BarChart3 className="h-4 w-4 text-burgundy" />
-          </div>
-          <p className="mt-3 font-serif text-4xl font-light text-wine">
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <p className="text-xs text-muted">Active affiliate links</p>
+          <p className="mt-2 font-serif text-3xl text-ink">
             {analytics.activeProductsCount}
-          </p>
-          <p className="mt-1 text-xs text-wine/70">
-            Shoppable affiliate pieces
           </p>
         </div>
       </div>
 
-      {/* Middle Split: Most Uploaded Garments + Top Performing Affiliate Products */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-dusty bg-blushSoft p-6 lg:col-span-5">
-          <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-burgundy">
-            Wardrobe Insights
-          </p>
-          <h2 className="mt-1 font-serif text-2xl text-wine">
-            Most Uploaded Garment Types
+      {/* Affiliate Product Clicks & CTR Table */}
+      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <div className="border-b border-line px-6 py-4">
+          <h2 className="font-serif text-2xl text-ink">
+            Affiliate Clicks &amp; CTR by Product
           </h2>
-
-          <div className="mt-6 space-y-4">
-            {analytics.garmentDistribution.length === 0 ? (
-              <p className="text-sm text-wine/70">No uploads recorded yet.</p>
-            ) : (
-              analytics.garmentDistribution.map((row) => (
-                <div key={row.category}>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="uppercase tracking-[0.16em] text-wine">
-                      {row.category}
-                    </span>
-                    <span className="text-wine/70">{row.count} pieces</span>
-                  </div>
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-dusty">
-                    <div
-                      style={{
-                        width: `${Math.round(
-                          (row.count / maxGarmentCount) * 100
-                        )}%`,
-                      }}
-                      className="h-full rounded-full bg-burgundy"
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          <p className="mt-0.5 text-xs text-muted">
+            Clicks are tracked via <code>/api/track-click/[id]</code> from the
+            homepage and AI Stylist results.
+          </p>
         </div>
 
-        <div className="rounded-2xl border border-dusty bg-blushSoft p-6 lg:col-span-7">
-          <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-burgundy">
-            Monetization Leaderboard
+        {analytics.productPerformance.length === 0 ? (
+          <p className="px-6 py-8 text-sm text-muted">
+            No affiliate products added yet.
           </p>
-          <h2 className="mt-1 font-serif text-2xl text-wine">
-            Affiliate Clicks &amp; CTR per Product
-          </h2>
-
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-dusty text-[10px] uppercase tracking-[0.2em] text-rose">
-                  <th className="pb-3 font-medium">Piece</th>
-                  <th className="pb-3 font-medium">Category</th>
-                  <th className="pb-3 text-right font-medium">Impr.</th>
-                  <th className="pb-3 text-right font-medium">Clicks</th>
-                  <th className="pb-3 text-right font-medium">CTR</th>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-left text-sm">
+              <thead className="border-b border-line bg-cream/70 text-xs uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="px-6 py-3 font-medium">Product</th>
+                  <th className="px-4 py-3 font-medium">Brand</th>
+                  <th className="px-4 py-3 font-medium">Category</th>
+                  <th className="px-4 py-3 font-medium">Price</th>
+                  <th className="px-4 py-3 text-right font-medium">Views</th>
+                  <th className="px-4 py-3 text-right font-medium">Clicks</th>
+                  <th className="px-4 py-3 text-right font-medium">CTR</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Link</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-dusty/80">
-                {analytics.productPerformance.map((item) => (
-                  <tr key={item.id} className="hover:bg-dusty/35">
-                    <td className="py-3 pr-3">
-                      <p className="font-medium text-wine">{item.title}</p>
-                      <p className="text-[11px] text-wine/70">
-                        {item.brand} · {item.priceDisplay}
-                      </p>
+              <tbody className="divide-y divide-line">
+                {analytics.productPerformance.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="transition-colors hover:bg-blush/20"
+                  >
+                    <td className="px-6 py-3.5 font-medium text-ink">
+                      {row.title}
                     </td>
-                    <td className="py-3 pr-3 uppercase tracking-[0.14em] text-wine/75">
-                      {item.category}
+                    <td className="px-4 py-3.5 text-muted">{row.brand}</td>
+                    <td className="px-4 py-3.5 text-muted">{row.category}</td>
+                    <td className="px-4 py-3.5 text-ink">{row.priceDisplay}</td>
+                    <td className="px-4 py-3.5 text-right text-muted">
+                      {row.impressions}
                     </td>
-                    <td className="py-3 text-right text-wine/75">
-                      {item.impressions}
+                    <td className="px-4 py-3.5 text-right font-semibold text-accent">
+                      {row.clicks}
                     </td>
-                    <td className="py-3 text-right font-medium text-wine">
-                      {item.clicks}
+                    <td className="px-4 py-3.5 text-right text-ink">
+                      {row.ctr}%
                     </td>
-                    <td className="py-3 text-right">
-                      <span className="inline-block rounded-full border border-dusty bg-blush px-2.5 py-0.5 text-[11px] font-medium text-burgundy">
-                        {item.ctr}%
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          row.active
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-cream text-muted'
+                        }`}
+                      >
+                        {row.active ? 'Active' : 'Paused'}
                       </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <a
+                        href={`/api/track-click/${row.id}?source=admin_analytics`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accentDark"
+                      >
+                        <span>Open</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+      </div>
+
+      {/* Uploaded garment breakdown */}
+      <div className="rounded-2xl border border-line bg-surface p-6">
+        <h2 className="font-serif text-2xl text-ink">Most uploaded items</h2>
+        <div className="mt-4 space-y-3">
+          {analytics.garmentDistribution.length === 0 ? (
+            <p className="text-sm text-muted">No sessions recorded yet.</p>
+          ) : (
+            analytics.garmentDistribution.map((row) => (
+              <div key={row.category}>
+                <div className="flex justify-between text-sm">
+                  <span className="text-ink">{row.category}</span>
+                  <span className="text-muted">{row.count}</span>
+                </div>
+                <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-cream">
+                  <div
+                    style={{
+                      width: `${Math.round((row.count / maxCount) * 100)}%`,
+                    }}
+                    className="h-full rounded-full bg-accent"
+                  />
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

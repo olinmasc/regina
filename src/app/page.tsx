@@ -1,10 +1,10 @@
 import React from 'react';
-import { getLookbookWithProducts } from '@/lib/db';
-import { HomePageClient } from '@/components/home/HomePageClient';
+import { getActiveProducts } from '@/lib/db';
+import { HomeClient } from '@/components/home/HomeClient';
 
 export const dynamic = 'force-dynamic';
 
 export default function HomePage() {
-  const lookbookItems = getLookbookWithProducts();
-  return <HomePageClient lookbookItems={lookbookItems} />;
+  const affiliateProducts = getActiveProducts();
+  return <HomeClient affiliateProducts={affiliateProducts} />;
 }

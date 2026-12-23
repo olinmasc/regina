@@ -1,62 +1,145 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
+  getActiveProducts,
   incrementProductImpressions,
   recordStylistSession,
 } from '@/lib/db';
-import { generateStyledLooks } from '@/lib/stylist-engine';
+import { generateClosetOutfits } from '@/lib/stylist-engine';
 import {
-  AestheticVibe,
-  BodyType,
-  GarmentCategory,
+  ALL_ITEM_TYPES,
+  deriveSlotAndCulture,
+  FORMALITY_OPTIONS,
+  PATTERN_OPTIONS,
+} from '@/lib/body-shapes';
+import {
+  AffiliateProduct,
+  BodyShape,
+  DetectedGarment,
+  FormalityLevel,
+  GarmentItemType,
+  GarmentPattern,
   OccasionType,
+  ProductCategory,
 } from '@/types';
 
 export const maxDuration = 60;
 
 const styleRequestSchema = z.object({
-  bodyType: z.enum([
+  bodyShape: z.enum([
     'hourglass',
     'pear',
     'inverted_triangle',
     'rectangle',
     'apple',
   ]),
-  aesthetic: z.enum([
-    'Executive Power Dressing',
-    'Old Money Minimalist',
-    'Contemporary Chic',
-    'Indo-Western Fusion',
-    'Evening & Occasion',
-  ]),
   occasion: z.enum([
-    'Boardroom / Executive',
-    'Gallery & Cocktail',
-    'Wedding & Festive',
-    'Weekend Luxury',
-    'Intimate Dinner',
+    'Office / Work',
+    'Casual / Everyday',
+    'Dinner / Evening',
+    'Wedding / Festive',
+    'Formal Event',
   ]),
   garments: z
     .array(
       z.object({
         id: z.string().min(1),
-        label: z.string().min(1).max(120),
-        category: z.enum([
-          'Top',
-          'Bottom',
-          'Outerwear',
-          'Dress',
-          'Footwear',
-          'Bag',
-          'Jewelry',
-          'Accessory',
-        ]),
         imageDataUrl: z.string().min(1),
+        shortName: z.string().min(1).max(120),
+        itemType: z.enum(ALL_ITEM_TYPES as [string, ...string[]]),
+        color: z.string().min(1).max(60),
+        pattern: z.enum(PATTERN_OPTIONS as [string, ...string[]]),
+        fabric: z.string().min(1).max(60),
+        formality: z.enum(FORMALITY_OPTIONS as [string, ...string[]]),
+        isClothing: z.boolean().default(true),
+        isClear: z.boolean().default(true),
       })
     )
-    .min(2, 'Please upload at least 2 garments.')
-    .max(8, 'Maximum 8 garments per styling session.'),
+    .min(1, 'Please upload at least one clear item.')
+    .max(10, 'Maximum 10 items per session.'),
 });
+
+function mapOccasionToAestheticTags(occasion: OccasionType): string[] {
+  switch (occasion) {
+    case 'Office / Work':
+    case 'Formal Event':
+      return ['Executive Power Dressing', 'Old Money Minimalist'];
+    case 'Wedding / Festive':
+      return ['Indo-Western Fusion', 'Evening & Occasion'];
+    case 'Dinner / Evening':
+      return ['Evening & Occasion', 'Contemporary Chic'];
+    case 'Casual / Everyday':
+    default:
+      return ['Old Money Minimalist', 'Contemporary Chic'];
+  }
+}
+
+function pickAffiliatePicks(params: {
+  activeProducts: AffiliateProduct[];
+  bodyShape: BodyShape;
+  occasion: OccasionType;
+  outfitGarments: DetectedGarment[];
+  alreadyUsedIds: Set<string>;
+}): AffiliateProduct[] {
+  const { activeProducts, bodyShape, occasion, outfitGarments, alreadyUsedIds } =
+    params;
+  if (activeProducts.length === 0) return [];
+
+  const targetTags = mapOccasionToAestheticTags(occasion);
+  const presentSlots = new Set(outfitGarments.map((g) => g.slot));
+
+  const missingCategories = new Set<ProductCategory>();
+  if (!presentSlots.has('outerwear')) missingCategories.add('Outerwear');
+  if (!presentSlots.has('footwear')) missingCategories.add('Footwear');
+  if (!presentSlots.has('accessory')) {
+    missingCategories.add('Jewelry');
+    missingCategories.add('Bag');
+  }
+  if (!presentSlots.has('top') && !presentSlots.has('full_outfit')) {
+    missingCategories.add('Top');
+  }
+  if (!presentSlots.has('bottom') && !presentSlots.has('full_outfit')) {
+    missingCategories.add('Bottom');
+  }
+
+  const scored = activeProducts
+    .map((p) => {
+      let score = 0;
+      if (p.bodyTypes.includes(bodyShape)) score += 4;
+      if (missingCategories.has(p.category)) score += 3;
+      if (p.aestheticTags.some((t) => targetTags.includes(t))) score += 2;
+      if (!alreadyUsedIds.has(p.id)) score += 2;
+      return { product: p, score };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        b.product.createdAt.localeCompare(a.product.createdAt) ||
+        b.product.clicks - a.product.clicks
+    );
+
+  const picked: AffiliateProduct[] = [];
+  const usedCats = new Set<ProductCategory>();
+
+  for (const row of scored) {
+    if (picked.length >= 3) break;
+    if (usedCats.has(row.product.category)) continue;
+    picked.push(row.product);
+    usedCats.add(row.product.category);
+    alreadyUsedIds.add(row.product.id);
+  }
+
+  if (picked.length < 3) {
+    for (const row of scored) {
+      if (picked.length >= 3) break;
+      if (picked.some((p) => p.id === row.product.id)) continue;
+      picked.push(row.product);
+      alreadyUsedIds.add(row.product.id);
+    }
+  }
+
+  return picked;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -66,51 +149,90 @@ export async function POST(req: NextRequest) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: 'Invalid styling request.',
+          error: 'Please check your uploaded items and try again.',
           details: parsed.error.flatten().fieldErrors,
         },
         { status: 400 }
       );
     }
 
-    const { bodyType, aesthetic, occasion, garments } = parsed.data;
+    const { bodyShape, occasion, garments } = parsed.data;
 
-    const { looks, mode } = await generateStyledLooks({
-      bodyType: bodyType as BodyType,
-      aesthetic: aesthetic as AestheticVibe,
-      occasion: occasion as OccasionType,
-      garments: garments.map((g) => ({
-        ...g,
-        category: g.category as GarmentCategory,
-      })),
+    const normalized: DetectedGarment[] = garments.map((g) => {
+      const itemType = g.itemType as GarmentItemType;
+      const { slot, culture } = deriveSlotAndCulture(itemType);
+      return {
+        id: g.id,
+        imageDataUrl: g.imageDataUrl,
+        shortName: g.shortName,
+        itemType,
+        slot,
+        culture,
+        color: g.color,
+        pattern: g.pattern as GarmentPattern,
+        fabric: g.fabric,
+        formality: g.formality as FormalityLevel,
+        isClothing: g.isClothing,
+        isClear: g.isClear,
+        analysisStatus: 'ready',
+        confirmed: true,
+      };
     });
 
-    const recommendedProductIds = looks.flatMap((look) =>
-      look.recommendations
-        .map((r) => r.productId)
-        .filter((id): id is string => Boolean(id))
-    );
+    const result = await generateClosetOutfits({
+      bodyShape: bodyShape as BodyShape,
+      occasion: occasion as OccasionType,
+      garments: normalized,
+    });
 
-    incrementProductImpressions(recommendedProductIds);
+    // Attach matched affiliate picks from the Admin catalog to each outfit
+    const activeProducts = getActiveProducts();
+    const byId = new Map<string, DetectedGarment>();
+    for (const g of normalized) byId.set(g.id, g);
+
+    const usedAcrossOutfits = new Set<string>();
+    const impressedIds: string[] = [];
+
+    const enrichedOutfits = result.outfits.map((outfit) => {
+      const outfitGarments = outfit.garmentIds
+        .map((id) => byId.get(id))
+        .filter((g): g is DetectedGarment => Boolean(g));
+      const picks = pickAffiliatePicks({
+        activeProducts,
+        bodyShape: bodyShape as BodyShape,
+        occasion: occasion as OccasionType,
+        outfitGarments,
+        alreadyUsedIds: usedAcrossOutfits,
+      });
+      for (const pick of picks) impressedIds.push(pick.id);
+      return {
+        ...outfit,
+        affiliatePicks: picks,
+      };
+    });
+
+    if (impressedIds.length > 0) {
+      incrementProductImpressions(impressedIds);
+    }
 
     const sessionId = recordStylistSession({
-      bodyType: bodyType as BodyType,
-      aesthetic: aesthetic as AestheticVibe,
+      bodyType: bodyShape as BodyShape,
+      aesthetic: 'Contemporary Chic',
       occasion,
-      garmentCategories: garments.map((g) => g.category),
-      garmentCount: garments.length,
-      aiMode: mode,
+      garmentCategories: normalized.map((g) => g.itemType),
+      garmentCount: normalized.length,
+      aiMode: result.mode === 'gemini' ? 'gemini' : 'atelier_curated',
     });
 
     return NextResponse.json({
       sessionId,
-      mode,
-      looks,
+      ...result,
+      outfits: enrichedOutfits,
     });
   } catch (err) {
     console.error('[POST /api/style-outfit]', err);
     return NextResponse.json(
-      { error: 'Unable to generate looks right now. Please try again.' },
+      { error: 'Could not build outfits right now. Please try again.' },
       { status: 500 }
     );
   }

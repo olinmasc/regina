@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SEED_AFFILIATE_PRODUCTS, SEED_LOOKBOOK_ITEMS } from './seed-data';
 import {
   AestheticVibe,
   AffiliateProduct,
@@ -51,109 +50,13 @@ function getStorePath(): string {
   return path.join(process.cwd(), 'data', 'regina-store.json');
 }
 
-function createInitialSeedStore(): ReginaStoreData {
-  const now = new Date().toISOString();
-  const baseMs = Date.now();
-
-  const products: AffiliateProduct[] = SEED_AFFILIATE_PRODUCTS.map((p) => ({
-    ...p,
-    createdAt: now,
-    updatedAt: now,
-  }));
-
-  const lookbook: LookbookItem[] = SEED_LOOKBOOK_ITEMS.map((item) => ({
-    ...item,
-  }));
-
-  const sampleConfigs: Array<{
-    id: string;
-    bodyType: BodyType;
-    aesthetic: AestheticVibe;
-    occasion: string;
-    cats: string[];
-    count: number;
-  }> = [
-    {
-      id: 'seed-sess-1',
-      bodyType: 'hourglass',
-      aesthetic: 'Executive Power Dressing',
-      occasion: 'Boardroom / Executive',
-      cats: ['Outerwear', 'Top', 'Bottom', 'Footwear'],
-      count: 4,
-    },
-    {
-      id: 'seed-sess-2',
-      bodyType: 'pear',
-      aesthetic: 'Contemporary Chic',
-      occasion: 'Gallery & Cocktail',
-      cats: ['Top', 'Bottom', 'Outerwear', 'Footwear'],
-      count: 4,
-    },
-    {
-      id: 'seed-sess-3',
-      bodyType: 'rectangle',
-      aesthetic: 'Old Money Minimalist',
-      occasion: 'Boardroom / Executive',
-      cats: ['Outerwear', 'Bottom', 'Top', 'Bag'],
-      count: 4,
-    },
-    {
-      id: 'seed-sess-4',
-      bodyType: 'inverted_triangle',
-      aesthetic: 'Evening & Occasion',
-      occasion: 'Intimate Dinner',
-      cats: ['Dress', 'Footwear', 'Jewelry'],
-      count: 3,
-    },
-    {
-      id: 'seed-sess-5',
-      bodyType: 'apple',
-      aesthetic: 'Indo-Western Fusion',
-      occasion: 'Wedding & Festive',
-      cats: ['Top', 'Bottom', 'Outerwear', 'Jewelry'],
-      count: 4,
-    },
-    {
-      id: 'seed-sess-6',
-      bodyType: 'hourglass',
-      aesthetic: 'Contemporary Chic',
-      occasion: 'Weekend Luxury',
-      cats: ['Outerwear', 'Top', 'Bottom', 'Footwear', 'Bag'],
-      count: 5,
-    },
-  ];
-
-  const sessions: StylistSessionRecord[] = sampleConfigs.map((cfg, idx) => ({
-    id: cfg.id,
-    bodyType: cfg.bodyType,
-    aesthetic: cfg.aesthetic,
-    occasion: cfg.occasion,
-    garmentCategories: cfg.cats,
-    garmentCount: cfg.count,
-    aiMode: 'atelier_curated',
-    createdAt: new Date(baseMs - (idx + 1) * 3600 * 1000 * 6).toISOString(),
-  }));
-
-  const consultations: ConsultationBooking[] = [
-    {
-      id: 'seed-cons-1',
-      name: 'Ananya Kapoor',
-      email: 'ananya.kapoor@example.com',
-      phone: '+91 98201 44120',
-      service: '1-on-1 Personal Styling & Silhouette Makeover',
-      preferredDate: '2026-12-28',
-      notes:
-        'Looking to curate a 6-event executive & occasion capsule wardrobe.',
-      createdAt: new Date(baseMs - 86400 * 1000 * 2).toISOString(),
-    },
-  ];
-
+function createEmptyStore(): ReginaStoreData {
   return {
-    products,
-    lookbook,
-    sessions,
+    products: [],
+    lookbook: [],
+    sessions: [],
     clickEvents: [],
-    consultations,
+    consultations: [],
   };
 }
 
@@ -166,7 +69,6 @@ function saveStore(store: ReginaStoreData): void {
     }
     fs.writeFileSync(filePath, JSON.stringify(store, null, 2), 'utf8');
   } catch (err) {
-    // Gracefully keep operating in-memory on read-only serverless filesystems
     console.warn('[db] Unable to persist store to disk:', err);
   }
 }
@@ -181,33 +83,24 @@ function getStore(): ReginaStoreData {
     try {
       const raw = fs.readFileSync(filePath, 'utf8');
       const parsed = JSON.parse(raw) as Partial<ReginaStoreData>;
-      if (
-        Array.isArray(parsed.products) &&
-        parsed.products.length > 0 &&
-        Array.isArray(parsed.lookbook)
-      ) {
-        global.__reginaStore = {
-          products: parsed.products,
-          lookbook: parsed.lookbook,
-          sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-          clickEvents: Array.isArray(parsed.clickEvents)
-            ? parsed.clickEvents
-            : [],
-          consultations: Array.isArray(parsed.consultations)
-            ? parsed.consultations
-            : [],
-        };
-        return global.__reginaStore;
-      }
+      global.__reginaStore = {
+        products: Array.isArray(parsed.products) ? parsed.products : [],
+        lookbook: Array.isArray(parsed.lookbook) ? parsed.lookbook : [],
+        sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
+        clickEvents: Array.isArray(parsed.clickEvents) ? parsed.clickEvents : [],
+        consultations: Array.isArray(parsed.consultations)
+          ? parsed.consultations
+          : [],
+      };
+      return global.__reginaStore;
     } catch {
-      // fall through to seed store
+      // fall through to clean empty store
     }
   }
 
-  const seeded = createInitialSeedStore();
-  global.__reginaStore = seeded;
-  saveStore(seeded);
-  return seeded;
+  const empty = createEmptyStore();
+  global.__reginaStore = empty;
+  return empty;
 }
 
 export function getAllProducts(): AffiliateProduct[] {
