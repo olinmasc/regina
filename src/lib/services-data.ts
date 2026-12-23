@@ -13,39 +13,40 @@ export const REAL_SERVICES: RealService[] = [
     summary:
       'Help choosing clothes and fits that suit your body shape and daily life.',
     details: [
-      'Simple guidance on necklines, lengths, and fits that feel comfortable and look neat.',
-      'Ideas for work, family events, and everyday outfits tailored to your budget.',
+      'Simple guidance on necklines, lengths, and fits that feel comfortable and look polished.',
+      'Ideas for work, client meetings, family events, and everyday outfits tailored to your role.',
     ],
     tags: ['personal', 'body shape', 'fits', 'everyday', 'events'],
   },
   {
     id: 'wardrobe-review',
-    title: 'Wardrobe Review',
-    summary: 'Sort through what you already own to build easy everyday outfits.',
+    title: 'Wardrobe Auditing & Capsule Wardrobe',
+    summary:
+      'Sort through what you already own to build an easy, reliable wardrobe for work and daily life.',
     details: [
       'Decide what to keep, tailor, or set aside so getting dressed takes less time.',
-      'Pair your existing tops, bottoms, and Indian wear into ready-to-wear combinations.',
+      'Pair existing Western and Indian wear into ready-to-wear combinations that project confidence.',
     ],
-    tags: ['closet', 'wardrobe', 'indian wear', 'outfits', 'pairing'],
+    tags: ['closet', 'wardrobe', 'capsule', 'indian wear', 'outfits'],
   },
   {
     id: 'corporate-workshops',
     title: 'Corporate & College Workshops',
     summary:
-      'Practical group sessions on dressing well and making a strong first impression.',
+      'Half-day or 1-day practical sessions on executive presence, etiquette, and career readiness.',
     details: [
-      'Designed for office teams, new hires, and college students preparing for interviews.',
-      'Covers neat workwear, colour pairing, grooming basics, and confident body language.',
+      'For banks, wealth managers, corporate teams, and campus-to-corporate students (small groups to 150+ online).',
+      'Covers the 7-second first impression, body language, vocal communication, dress code, and fine dining etiquette.',
     ],
     tags: ['office', 'corporate', 'college', 'students', 'interviews', 'group'],
   },
   {
     id: 'online-styling',
-    title: 'Online Styling Session',
-    summary: 'One-on-one styling advice over video call from anywhere.',
+    title: 'Online Styling & Coaching Session',
+    summary: 'One-on-one image consulting and training over video call from anywhere.',
     details: [
       'Review your body shape, colours, and clothes straight from your phone or laptop.',
-      'Great for busy schedules or clients outside the city.',
+      'Available online and in person from Mumbai, Maharashtra.',
     ],
     tags: ['online', 'video', 'virtual', 'remote', 'colours'],
   },

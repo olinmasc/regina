@@ -8,7 +8,7 @@ import {
   BodyType,
   ProductCategory,
 } from '@/types';
-import { BODY_SHAPE_LIST } from '@/lib/body-shapes';
+import { MEN_BODY_SHAPES, WOMEN_BODY_SHAPES } from '@/lib/body-shapes';
 
 const PRODUCT_CATEGORIES: ProductCategory[] = [
   'Top',
@@ -246,8 +246,33 @@ export function ProductFormDrawer({
 
           <div>
             <label className="block text-sm font-medium text-ink">Body Shapes</label>
-            <div className="mt-1.5 flex flex-wrap gap-2">
-              {BODY_SHAPE_LIST.map((b) => {
+            <p className="mt-1.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+              Women
+            </p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {WOMEN_BODY_SHAPES.map((b) => {
+                const selected = bodyTypes.includes(b.id);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => toggleBodyType(b.id)}
+                    className={`rounded-full border px-3 py-1 text-xs ${
+                      selected
+                        ? 'border-accent bg-accent text-white'
+                        : 'border-line bg-surface text-muted hover:border-accent'
+                    }`}
+                  >
+                    {b.name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2.5 text-[11px] font-medium uppercase tracking-wider text-muted">
+              Men
+            </p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {MEN_BODY_SHAPES.map((b) => {
                 const selected = bodyTypes.includes(b.id);
                 return (
                   <button

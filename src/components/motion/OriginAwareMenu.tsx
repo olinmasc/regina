@@ -95,7 +95,7 @@ export function OriginAwareMenu({
             exit={{ opacity: 0, scale: 0.88, y: origin.startsWith('top') ? -4 : 4 }}
             transition={{ type: 'spring', stiffness: 460, damping: 30 }}
             style={{ transformOrigin }}
-            className={`absolute z-50 w-64 rounded-2xl border border-line bg-surface p-2 shadow-xl shadow-ink/10 ${pos}`}
+            className={`absolute z-50 w-[min(16rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-2 shadow-xl shadow-ink/10 ${pos}`}
           >
             {items.map((item, idx) => {
               const content = (

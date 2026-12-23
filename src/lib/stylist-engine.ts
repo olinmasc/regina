@@ -3,12 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI, Type } from '@google/genai';
 import { BODY_SHAPE_GUIDES, deriveSlotAndCulture } from './body-shapes';
+import { UNDERTONE_GUIDES } from './colour-finder';
 import {
   BodyShape,
+  ColourUndertone,
   DetectedGarment,
   FormalityLevel,
   OccasionType,
   OutfitResult,
+  StyleGender,
   StylistResultPayload,
 } from '@/types';
 
@@ -105,13 +108,33 @@ function formalityRank(f: FormalityLevel): number {
 }
 
 function itemsCompatible(a: DetectedGarment, b: DetectedGarment): boolean {
-  // Never mix sarees/lehengas with western jeans/t-shirts/trousers/blazers
-  const strictIndian = a.itemType === 'Saree' || a.itemType === 'Lehenga' || b.itemType === 'Saree' || b.itemType === 'Lehenga';
+  // Never mix sarees/lehengas/sherwanis with western jeans/t-shirts/trousers/blazers/shorts
+  const strictIndian =
+    a.itemType === 'Saree' ||
+    a.itemType === 'Lehenga' ||
+    a.itemType === 'Sherwani' ||
+    b.itemType === 'Saree' ||
+    b.itemType === 'Lehenga' ||
+    b.itemType === 'Sherwani';
   if (strictIndian) {
     const westernConflict =
       (a.culture === 'western' && a.slot !== 'footwear' && a.slot !== 'accessory') ||
       (b.culture === 'western' && b.slot !== 'footwear' && b.slot !== 'accessory');
     if (westernConflict) return false;
+  }
+
+  // Never pair Shorts with Work / Formal or Festive / Evening items
+  if (
+    (a.itemType === 'Shorts' &&
+      (b.formality === 'Work / Formal' ||
+        b.formality === 'Festive / Evening' ||
+        b.culture === 'indian')) ||
+    (b.itemType === 'Shorts' &&
+      (a.formality === 'Work / Formal' ||
+        a.formality === 'Festive / Evening' ||
+        a.culture === 'indian'))
+  ) {
+    return false;
   }
 
   // Never mix Blouse / Choli with jeans or trousers
@@ -142,19 +165,22 @@ function itemsCompatible(a: DetectedGarment, b: DetectedGarment): boolean {
 
 export function checkWardrobeCompleteness(
   garments: DetectedGarment[],
-  occasion: OccasionType
+  occasion: OccasionType,
+  gender: StyleGender = 'women'
 ): {
   enoughClothes: boolean;
   missingMessage?: string;
   missingItems: string[];
 } {
   const usable = garments.filter((g) => g.isClothing && g.isClear);
+  const fullExample =
+    gender === 'men' ? 'a suit or sherwani' : 'a dress, saree, or lehenga';
+
   if (usable.length === 0) {
     return {
       enoughClothes: false,
       missingItems: ['Clear photos of clothes'],
-      missingMessage:
-        'Please upload clear photos of at least one top and one bottom, or one full outfit like a dress, saree, or lehenga.',
+      missingMessage: `Please upload clear photos of at least one top and one bottom, or one full outfit like ${fullExample}.`,
     };
   }
 
@@ -182,22 +208,34 @@ export function checkWardrobeCompleteness(
   if (tops.length > 0 && bottoms.length === 0) {
     const hasKurta = tops.some((t) => t.itemType === 'Kurta');
     const missingItems = hasKurta
-      ? ['Salwar / Churidar, palazzo, or trousers']
-      : ['Trousers, jeans, or a skirt (or a full dress / saree)'];
+      ? [
+          gender === 'men'
+            ? 'Pyjama / Dhoti, churidar, or trousers'
+            : 'Salwar / Churidar, palazzo, or trousers',
+        ]
+      : [
+          gender === 'men'
+            ? 'Trousers, chinos, jeans, or a pyjama (or a suit / sherwani)'
+            : 'Trousers, jeans, or a skirt (or a full dress / saree)',
+        ];
     return {
       enoughClothes: false,
       missingItems,
       missingMessage:
         occasion === 'Wedding / Festive'
-          ? 'You only uploaded tops. Add a matching bottom (like salwar, churidar, or skirt) or a full outfit (saree, lehenga, or dress) to make a complete look.'
-          : 'You only uploaded tops. Add at least one bottom (trousers, jeans, skirt, or salwar) or a full outfit (dress, saree, or lehenga) so we can build a complete outfit.',
+          ? gender === 'men'
+            ? 'You only uploaded tops. Add a matching bottom (like pyjama, dhoti, churidar, or trousers) or a full outfit (sherwani or suit) to make a complete look.'
+            : 'You only uploaded tops. Add a matching bottom (like salwar, churidar, or skirt) or a full outfit (saree, lehenga, or dress) to make a complete look.'
+          : gender === 'men'
+            ? 'You only uploaded tops. Add at least one bottom (trousers, jeans, chinos, or pyjama) or a full outfit (suit or sherwani) so we can build a complete outfit.'
+            : 'You only uploaded tops. Add at least one bottom (trousers, jeans, skirt, or salwar) or a full outfit (dress, saree, or lehenga) so we can build a complete outfit.',
     };
   }
 
   if (bottoms.length > 0 && tops.length === 0) {
     return {
       enoughClothes: false,
-      missingItems: ['At least one top, shirt, or kurta'],
+      missingItems: ['At least one shirt, polo, t-shirt, or kurta'],
       missingMessage:
         'You only uploaded bottoms. Add at least one top, shirt, or kurta so we can build a complete outfit.',
     };
@@ -214,9 +252,8 @@ export function checkWardrobeCompleteness(
 
   return {
     enoughClothes: false,
-    missingItems: ['A top and bottom, or a full outfit (dress, saree, or lehenga)'],
-    missingMessage:
-      'Add a top and bottom—or one full outfit like a dress, saree, or lehenga—so we can put together a complete outfit.',
+    missingItems: [`A top and bottom, or a full outfit (${fullExample})`],
+    missingMessage: `Add a top and bottom—or one full outfit like ${fullExample}—so we can put together a complete outfit.`,
   };
 }
 
@@ -234,7 +271,8 @@ function buildPositiveReason(
 function buildDeterministicOutfits(
   bodyShape: BodyShape,
   occasion: OccasionType,
-  garments: DetectedGarment[]
+  garments: DetectedGarment[],
+  gender: StyleGender
 ): OutfitResult[] {
   const usable = garments.filter((g) => g.isClothing && g.isClear);
   const targets = occasionTargetFormalities(occasion);
@@ -303,17 +341,24 @@ function buildDeterministicOutfits(
         score += 2;
       }
 
-      // Optional matching dupatta for Indian kurta + salwar
+      // Optional matching dupatta / ethnic jacket / Nehru jacket for Indian kurta
       if (top.itemType === 'Kurta') {
-        const dup = dupattas.find((d) => itemsCompatible(top, d));
-        if (dup) {
-          combo.push(dup);
-          score += 2;
+        if (gender !== 'men') {
+          const dup = dupattas.find((d) => itemsCompatible(top, d));
+          if (dup) {
+            combo.push(dup);
+            score += 2;
+          }
         }
-        const ethnicJacket = outerwear.find((o) => o.itemType === 'Ethnic Jacket' && itemsCompatible(top, o));
+        const ethnicJacket = outerwear.find(
+          (o) =>
+            (o.itemType === 'Ethnic Jacket' ||
+              o.itemType === 'Nehru Jacket / Bandhgala') &&
+            itemsCompatible(top, o)
+        );
         if (ethnicJacket) {
           combo.push(ethnicJacket);
-          score += 1;
+          score += 2;
         }
       } else {
         const jacket = outerwear.find((o) => o.itemType === 'Blazer / Jacket' && itemsCompatible(top, o) && itemsCompatible(bottom, o));
@@ -358,6 +403,7 @@ function buildDeterministicOutfits(
     const hasSareeOrLehenga = cand.items.some(
       (i) => i.itemType === 'Saree' || i.itemType === 'Lehenga'
     );
+    const hasSherwani = cand.items.some((i) => i.itemType === 'Sherwani');
     const hasDupatta = cand.items.some((i) => i.slot === 'dupatta');
     const hasKurta = cand.items.some((i) => i.itemType === 'Kurta');
     const hasAccessory = cand.items.some((i) => i.slot === 'accessory');
@@ -366,18 +412,30 @@ function buildDeterministicOutfits(
     if (hasSareeOrLehenga && !hasBlouse) {
       notInCloset.push('A fitted matching blouse (not in your closet)');
     }
-    if ((hasKurta || cand.items.some((i) => i.itemType === 'Lehenga')) && !hasDupatta) {
+    if (
+      gender !== 'men' &&
+      (hasKurta || cand.items.some((i) => i.itemType === 'Lehenga')) &&
+      !hasDupatta
+    ) {
       notInCloset.push('A light matching dupatta (not in your closet)');
     }
     if (!hasShoes) {
       notInCloset.push(
-        hasSareeOrLehenga || hasKurta
-          ? 'Simple neutral sandals or juttis (not in your closet)'
-          : 'Comfortable neutral shoes or flats (not in your closet)'
+        gender === 'men'
+          ? hasSherwani || hasKurta
+            ? 'Simple leather mojaris or loafers (not in your closet)'
+            : 'Clean leather shoes or minimal sneakers (not in your closet)'
+          : hasSareeOrLehenga || hasKurta
+            ? 'Simple neutral sandals or juttis (not in your closet)'
+            : 'Comfortable neutral shoes or flats (not in your closet)'
       );
     }
     if (!hasAccessory && occasion !== 'Casual / Everyday') {
-      notInCloset.push('Simple earrings or a small clutch bag (not in your closet)');
+      notInCloset.push(
+        gender === 'men'
+          ? 'A simple watch or matching belt (not in your closet)'
+          : 'Simple earrings or a small clutch bag (not in your closet)'
+      );
     }
 
     const titleParts = cand.items
@@ -391,7 +449,11 @@ function buildDeterministicOutfits(
       reason: buildPositiveReason(bodyShape, occasion, cand.items),
       stylingTip: hasSareeOrLehenga
         ? 'Keep pleats neat and pair with light jewelry so the fabric stays the focus.'
-        : 'Tuck the front neatly or roll sleeves slightly for a relaxed, put-together look.',
+        : hasSherwani || (gender === 'men' && hasKurta)
+          ? 'Keep the fit neat at the shoulders and button the top collar or jacket cleanly.'
+          : gender === 'men'
+            ? 'Make sure the shoulder seams sit right at your shoulders and tuck shirts neatly for a sharp look.'
+            : 'Tuck the front neatly or roll sleeves slightly for a relaxed, put-together look.',
       notInClosetSuggestions: notInCloset.slice(0, 2),
     };
   });
@@ -419,11 +481,15 @@ function parseImageForGemini(
 }
 
 export async function generateClosetOutfits(params: {
+  gender?: StyleGender;
   bodyShape: BodyShape;
   occasion: OccasionType;
+  undertone?: ColourUndertone;
   garments: DetectedGarment[];
 }): Promise<Omit<StylistResultPayload, 'sessionId'>> {
-  const { bodyShape, occasion, garments } = params;
+  const { bodyShape, occasion, undertone, garments } = params;
+  const resolvedGender: StyleGender =
+    params.gender ?? BODY_SHAPE_GUIDES[bodyShape].gender;
   const usable = garments
     .filter((g) => g.isClothing && g.isClear)
     .map((g) => {
@@ -436,7 +502,7 @@ export async function generateClosetOutfits(params: {
     });
 
   // Always check wearability / completeness first!
-  const check = checkWardrobeCompleteness(usable, occasion);
+  const check = checkWardrobeCompleteness(usable, occasion, resolvedGender);
   if (!check.enoughClothes) {
     return {
       mode: process.env.GEMINI_API_KEY?.trim() ? 'gemini' : 'rule_based',
@@ -447,7 +513,12 @@ export async function generateClosetOutfits(params: {
     };
   }
 
-  const ruleBasedOutfits = buildDeterministicOutfits(bodyShape, occasion, usable);
+  const ruleBasedOutfits = buildDeterministicOutfits(
+    bodyShape,
+    occasion,
+    usable,
+    resolvedGender
+  );
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {
@@ -455,6 +526,7 @@ export async function generateClosetOutfits(params: {
       mode: 'rule_based',
       enoughClothes: true,
       outfits: ruleBasedOutfits,
+      undertone,
       note:
         ruleBasedOutfits.length < 3
           ? `Found ${ruleBasedOutfits.length} complete outfit${ruleBasedOutfits.length === 1 ? '' : 's'} from your uploaded items. Upload more tops, bottoms, or full outfits for additional combinations.`
@@ -474,13 +546,18 @@ export async function generateClosetOutfits(params: {
 Create up to 3 complete, wearable outfits ONLY from the user's confirmed clothing items below.
 
 User profile:
+- Styling for: ${resolvedGender === 'men' ? "Men's wear" : "Women's wear"}
 - Body shape: ${shapeGuide.name} (${shapeGuide.summary})
-- Occasion: ${occasion}
+- Occasion: ${occasion}${
+          undertone
+            ? `\n- Skin undertone: ${UNDERTONE_GUIDES[undertone].label} (${UNDERTONE_GUIDES[undertone].bestNeutrals.join(', ')})`
+            : ''
+        }
 
 Strict rules:
 1. EVERY outfit MUST use ONLY valid garmentIds from the items provided below. NEVER invent items inside garmentIds.
-2. EVERY outfit must be complete and wearable: either a full outfit (Saree, Lehenga, Dress) OR a Top paired with a Bottom (plus optional outerwear, dupatta, shoes, bag, jewelry).
-3. Respect Indian vs Western pairing (never pair a Saree/Lehenga with jeans or t-shirts).
+2. EVERY outfit must be complete and wearable: either a full outfit (Saree, Lehenga, Dress, Suit / Tuxedo, Sherwani) OR a Top paired with a Bottom (plus optional outerwear, dupatta, shoes, bag, jewelry).
+3. Respect Indian vs Western pairing (never pair a Saree/Lehenga/Sherwani with jeans, t-shirts, or shorts).
 4. Match colours and formality to the occasion (${occasion}).
 5. If fewer than 3 genuinely good complete outfits exist, return ONLY the good ones (1 or 2). Never force weak or mismatched looks.
 6. Write ONE short, plain-English positive reason per outfit tailored to the user's body shape and occasion. NEVER make negative comments about the user's body. Avoid fashion jargon like "silhouette", "atelier", "architecture", or "curated".
@@ -502,7 +579,7 @@ Confirmed items:`,
     }
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       contents: [{ role: 'user', parts }],
       config: {
         responseMimeType: 'application/json',
@@ -605,6 +682,7 @@ Confirmed items:`,
       mode: 'gemini',
       enoughClothes: true,
       outfits: validated,
+      undertone,
       note:
         parsedJson.note ||
         (validated.length < 3
@@ -617,6 +695,7 @@ Confirmed items:`,
       mode: 'rule_based',
       enoughClothes: true,
       outfits: ruleBasedOutfits,
+      undertone,
       note: 'Matched using your confirmed clothing details (AI service was temporarily unavailable).',
     };
   }

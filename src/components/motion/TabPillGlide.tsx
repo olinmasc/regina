@@ -33,11 +33,12 @@ export function TabPillGlide<T extends string = string>({
     size === 'sm' ? 'px-3.5 py-1.5 text-xs' : 'px-4 py-2 text-sm';
 
   return (
-    <div
-      role="tablist"
-      aria-label={ariaLabel}
-      className={`inline-flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface p-1 ${className}`}
-    >
+    <div className={`max-w-full overflow-x-auto no-scrollbar ${className}`}>
+      <div
+        role="tablist"
+        aria-label={ariaLabel}
+        className="inline-flex flex-nowrap items-center gap-1 rounded-full border border-line bg-surface p-1"
+      >
       {options.map((opt) => {
         const active = opt.id === value;
         return (
@@ -78,6 +79,7 @@ export function TabPillGlide<T extends string = string>({
           </button>
         );
       })}
+      </div>
     </div>
   );
 }

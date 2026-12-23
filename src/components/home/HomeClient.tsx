@@ -3,9 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ExternalLink, Lock, Sparkles } from 'lucide-react';
+import { ArrowRight, ExternalLink, Lock, Mail, MapPin, Phone, Sparkles } from 'lucide-react';
 import { AffiliateProduct, ProductCategory } from '@/types';
-import { REAL_WORKSHOPS } from '@/lib/real-media';
 import { REAL_SERVICES } from '@/lib/services-data';
 import { useSavedItems } from '@/lib/use-saved-items';
 import {
@@ -17,16 +16,14 @@ import {
   OriginAwareMenu,
   ParallaxFrame,
   ProgressiveImage,
-  SearchExpand,
-  SkeletonHandoff,
   TabPillGlide,
-  ToggleSquash,
   VelocityTilt,
 } from '@/components/motion';
 import type { ProgressButtonStatus } from '@/components/motion';
-import { ReadMore } from '@/components/ui/ReadMore';
+import { ClientLogos } from '@/components/home/ClientLogos';
+import { AboutReginaSection } from '@/components/home/AboutReginaSection';
+import { TrainingHighlightsSection } from '@/components/home/TrainingHighlightsSection';
 
-type ExploreTab = 'all' | 'workshops' | 'services' | 'saved';
 type ShopCategoryFilter = 'All' | ProductCategory;
 
 const SHOP_CATEGORIES: ShopCategoryFilter[] = [
@@ -43,92 +40,24 @@ interface HomeClientProps {
   affiliateProducts: AffiliateProduct[];
 }
 
-interface ExploreCardItem {
-  id: string;
-  kind: 'workshop' | 'service';
-  title: string;
-  summary: string;
-  details: string[];
-  imageSrc?: string;
-  imageAlt?: string;
-  categoryLabel: string;
-  href: string;
-  ctaLabel: string;
-  searchText: string;
-}
-
 export function HomeClient({ affiliateProducts }: HomeClientProps) {
   const router = useRouter();
   const { savedIds, toggleSaved, isSaved } = useSavedItems();
 
-  const [activeTab, setActiveTab] = useState<ExploreTab>('all');
   const [shopCategory, setShopCategory] = useState<ShopCategoryFilter>('All');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showDetails, setShowDetails] = useState(false);
-  const [isHandingOff, setIsHandingOff] = useState(false);
   const [launchStatus, setLaunchStatus] =
     useState<ProgressButtonStatus>('idle');
   const [launchProgress, setLaunchProgress] = useState<number>(0);
 
-  const handoffTimerRef = useRef<number | null>(null);
   const launchTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
-      if (handoffTimerRef.current !== null) {
-        window.clearTimeout(handoffTimerRef.current);
-      }
       if (launchTimerRef.current !== null) {
         window.clearInterval(launchTimerRef.current);
       }
     };
   }, []);
-
-  const allItems = useMemo<ExploreCardItem[]>(() => {
-    const workshopCards: ExploreCardItem[] = REAL_WORKSHOPS.map((ws) => ({
-      id: `ws-${ws.id}`,
-      kind: 'workshop',
-      title: ws.title,
-      summary: ws.summary,
-      details: [ws.details],
-      imageSrc: ws.src,
-      imageAlt: ws.alt,
-      categoryLabel: ws.category || 'Workshop',
-      href: '/workshops',
-      ctaLabel: 'See workshop',
-      searchText: `${ws.title} ${ws.summary} ${ws.details} ${ws.category || ''} ${(ws.tags || []).join(' ')}`.toLowerCase(),
-    }));
-
-    const serviceCards: ExploreCardItem[] = REAL_SERVICES.map((svc) => ({
-      id: `svc-${svc.id}`,
-      kind: 'service',
-      title: svc.title,
-      summary: svc.summary,
-      details: svc.details,
-      categoryLabel: 'Service',
-      href: `/contact?service=${encodeURIComponent(svc.title)}`,
-      ctaLabel: 'Book this service',
-      searchText: `${svc.title} ${svc.summary} ${svc.details.join(' ')} ${svc.tags.join(' ')}`.toLowerCase(),
-    }));
-
-    return [...workshopCards, ...serviceCards];
-  }, []);
-
-  const savedExploreCount = useMemo(
-    () => allItems.filter((item) => savedIds.includes(item.id)).length,
-    [allItems, savedIds]
-  );
-
-  const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return allItems.filter((item) => {
-      if (activeTab === 'workshops' && item.kind !== 'workshop') return false;
-      if (activeTab === 'services' && item.kind !== 'service') return false;
-      if (activeTab === 'saved' && !savedIds.includes(item.id)) return false;
-      if (q && !item.searchText.includes(q)) return false;
-      return true;
-    });
-  }, [allItems, activeTab, savedIds, searchQuery]);
 
   const availableShopCategories = useMemo<ShopCategoryFilter[]>(() => {
     const present = new Set(affiliateProducts.map((p) => p.category));
@@ -139,18 +68,6 @@ export function HomeClient({ affiliateProducts }: HomeClientProps) {
     if (shopCategory === 'All') return affiliateProducts;
     return affiliateProducts.filter((p) => p.category === shopCategory);
   }, [affiliateProducts, shopCategory]);
-
-  const handleTabChange = (next: ExploreTab) => {
-    if (next === activeTab) return;
-    if (handoffTimerRef.current !== null) {
-      window.clearTimeout(handoffTimerRef.current);
-    }
-    setIsHandingOff(true);
-    setActiveTab(next);
-    handoffTimerRef.current = window.setTimeout(() => {
-      setIsHandingOff(false);
-    }, 220);
-  };
 
   const handleLaunchStylist = () => {
     if (launchStatus === 'loading' || launchStatus === 'success') return;
@@ -195,38 +112,38 @@ export function HomeClient({ affiliateProducts }: HomeClientProps) {
           className="pointer-events-none absolute -right-24 top-10 h-72 w-72 rounded-full bg-rose/20 blur-3xl sm:h-96 sm:w-96"
         />
 
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 md:min-h-[calc(100vh-7rem)] md:grid-cols-12 md:gap-12 md:py-16">
+        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-10 sm:gap-10 sm:px-6 sm:py-12 md:min-h-[calc(100vh-7rem)] md:grid-cols-12 md:gap-12 md:py-16">
           {/* Left Copy */}
-          <div className="order-2 md:order-1 md:col-span-7">
+          <div className="order-2 min-w-0 md:order-1 md:col-span-7">
             <FadeUp immediate delay={0.05} y={14}>
-              <p className="inline-flex items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 py-1 text-xs font-medium uppercase tracking-[0.18em] text-accent">
-                <span>Regina Pinto</span>
-                <span className="h-1 w-1 rounded-full bg-rose" />
-                <span>Image &amp; Styling</span>
+              <p className="inline-flex flex-wrap items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-accent sm:text-xs sm:tracking-[0.16em]">
+                <span>Regina Pinto Image &amp; Presence Consultancy</span>
               </p>
             </FadeUp>
 
             <FadeUp immediate delay={0.12} y={20}>
-              <h1 className="mt-5 font-serif text-4xl font-medium leading-[1.08] text-ink sm:text-5xl md:text-6xl lg:text-[4.25rem]">
-                Dress with{' '}
-                <span className="italic text-accent">confidence</span>, every
-                day
+              <h1 className="mt-4 font-serif text-[2.35rem] font-medium leading-[1.1] text-ink sm:mt-5 sm:text-5xl md:text-6xl lg:text-[4.25rem]">
+                Shaping Image.{' '}
+                <span className="italic text-accent">
+                  Strengthening Presence.
+                </span>
               </h1>
             </FadeUp>
 
             <FadeUp immediate delay={0.2} y={16}>
-              <p className="mt-5 max-w-lg text-lg leading-relaxed text-muted">
-                Personal styling, wardrobe help, and image workshops by Regina
-                Pinto. Clear advice for real clothes and real days.
+              <p className="mt-4 max-w-lg text-base leading-relaxed text-muted sm:mt-5 sm:text-lg">
+                Corporate Trainer, Image Consultant, and Soft Skills Trainer in
+                Mumbai — offering personal styling, wardrobe help, and workshops
+                online and in person.
               </p>
             </FadeUp>
 
             <FadeUp immediate delay={0.28} y={14}>
-              <div className="mt-8 flex flex-wrap items-center gap-3.5">
+              <div className="mt-7 flex flex-wrap items-center gap-3 sm:mt-8 sm:gap-3.5">
                 <MagneticButton strength={0.28} innerStrength={0.14}>
                   <Link
                     href="/stylist"
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-accent px-7 py-3.5 text-base font-medium text-white shadow-sm transition-colors hover:bg-accentDark"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-accent px-6 py-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-accentDark sm:px-7 sm:py-3.5 sm:text-base"
                   >
                     <Sparkles className="h-4 w-4" />
                     <span>Try AI Stylist</span>
@@ -236,7 +153,7 @@ export function HomeClient({ affiliateProducts }: HomeClientProps) {
                 <MagneticButton strength={0.24} innerStrength={0.12}>
                   <Link
                     href="/contact"
-                    className="inline-flex items-center justify-center gap-2 rounded-full border border-ink/25 bg-surface px-7 py-3.5 text-base font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+                    className="inline-flex items-center justify-center gap-2 rounded-full border border-ink/25 bg-surface px-6 py-3 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent sm:px-7 sm:py-3.5 sm:text-base"
                   >
                     <span>Book a Consultation</span>
                     <ArrowRight className="h-4 w-4" />
@@ -266,11 +183,11 @@ export function HomeClient({ affiliateProducts }: HomeClientProps) {
           {/* Right Real Portrait with Parallax + Velocity Tilt + Skeleton Handoff */}
           <div className="order-1 md:order-2 md:col-span-5">
             <FadeUp immediate delay={0.16} y={24}>
-              <ParallaxFrame offset={18} className="mx-auto max-w-sm">
+              <ParallaxFrame offset={18} className="mx-auto max-w-[260px] sm:max-w-sm">
                 <div className="relative">
                   <div
                     aria-hidden="true"
-                    className="absolute -inset-2.5 rounded-t-[11rem] rounded-b-[1.5rem] bg-accent/15"
+                    className="absolute -inset-2 rounded-t-[11rem] rounded-b-[1.5rem] bg-accent/15 sm:-inset-2.5"
                   />
                   <VelocityTilt maxTilt={7}>
                     <div className="relative overflow-hidden rounded-t-[10rem] rounded-b-2xl border border-line bg-surface shadow-xl shadow-ink/10">
@@ -292,179 +209,14 @@ export function HomeClient({ affiliateProducts }: HomeClientProps) {
         </div>
       </section>
 
-      {/* EXPLORE WORKSHOPS & SERVICES SECTION */}
-      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20">
-        <FadeUp>
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div>
-              <h2 className="font-serif text-3xl font-medium text-ink sm:text-4xl">
-                Services &amp; past workshops
-              </h2>
-              <p className="mt-2 max-w-xl text-base text-muted">
-                Browse real sessions, filter by topic, or tap the heart to save
-                what you want to ask about.
-              </p>
-            </div>
+      {/* ABOUT REGINA PINTO, STATS & CREDENTIALS */}
+      <AboutReginaSection />
 
-            <div className="flex flex-wrap items-center gap-3">
-              <ToggleSquash
-                checked={showDetails}
-                onChange={setShowDetails}
-                label="Show details"
-                ariaLabel="Show extra details on every card"
-              />
-            </div>
-          </div>
-        </FadeUp>
+      {/* COMPANIES & COLLEGES LOGO SHOWCASE */}
+      <ClientLogos />
 
-        {/* Controls Bar: Tab Pill Glide + Search Expand */}
-        <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <TabPillGlide<ExploreTab>
-            layoutId="home-explore-tabs"
-            ariaLabel="Filter services and workshops"
-            value={activeTab}
-            onChange={handleTabChange}
-            options={[
-              { id: 'all', label: 'All', count: allItems.length },
-              {
-                id: 'workshops',
-                label: 'Workshops',
-                count: REAL_WORKSHOPS.length,
-              },
-              {
-                id: 'services',
-                label: 'Services',
-                count: REAL_SERVICES.length,
-              },
-              { id: 'saved', label: 'Saved', count: savedExploreCount },
-            ]}
-          />
-
-          <SearchExpand
-            value={searchQuery}
-            onChange={setSearchQuery}
-            placeholder="Search workshops or services..."
-          />
-        </div>
-
-        {/* Grid with Skeleton Handoff */}
-        <SkeletonHandoff
-          loading={isHandingOff}
-          className="mt-7"
-          skeleton={
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="overflow-hidden rounded-2xl border border-line bg-surface p-4"
-                >
-                  <div className="editorial-shimmer aspect-[4/3] w-full rounded-xl" />
-                  <div className="editorial-shimmer mt-4 h-5 w-2/3 rounded" />
-                  <div className="editorial-shimmer mt-2 h-4 w-full rounded" />
-                  <div className="editorial-shimmer mt-1.5 h-4 w-4/5 rounded" />
-                </div>
-              ))}
-            </div>
-          }
-        >
-          {filteredItems.length === 0 ? (
-            <div className="rounded-2xl border border-line bg-surface p-10 text-center">
-              <p className="font-serif text-2xl text-ink">
-                {activeTab === 'saved'
-                  ? 'Nothing saved yet'
-                  : 'No matches found'}
-              </p>
-              <p className="mt-2 text-sm text-muted">
-                {activeTab === 'saved'
-                  ? 'Tap the heart on any workshop or service to keep it here.'
-                  : 'Try clearing your search or switching tabs.'}
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredItems.map((item) => {
-                const liked = isSaved(item.id);
-                return (
-                  <VelocityTilt key={item.id} maxTilt={6} className="h-full">
-                    <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-accent/60">
-                      {item.imageSrc ? (
-                        <div className="relative">
-                          <ProgressiveImage
-                            src={item.imageSrc}
-                            alt={item.imageAlt || item.title}
-                            loading="lazy"
-                            wrapperClassName="aspect-[4/3] w-full"
-                            className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
-                          />
-                          <div className="absolute right-3 top-3 z-10">
-                            <LiquidHeart
-                              liked={liked}
-                              onToggle={() => toggleSaved(item.id)}
-                              ariaLabel={
-                                liked
-                                  ? `Remove ${item.title} from saved`
-                                  : `Save ${item.title}`
-                              }
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between border-b border-line bg-blush/45 px-5 py-3.5">
-                          <span className="text-xs font-medium uppercase tracking-[0.14em] text-accent">
-                            {item.categoryLabel}
-                          </span>
-                          <LiquidHeart
-                            liked={liked}
-                            size="sm"
-                            onToggle={() => toggleSaved(item.id)}
-                            ariaLabel={
-                              liked
-                                ? `Remove ${item.title} from saved`
-                                : `Save ${item.title}`
-                            }
-                          />
-                        </div>
-                      )}
-
-                      <div className="flex flex-1 flex-col p-5">
-                        {item.imageSrc && (
-                          <span className="text-[11px] font-medium uppercase tracking-[0.14em] text-accent">
-                            {item.categoryLabel}
-                          </span>
-                        )}
-                        <h3 className="mt-1 font-serif text-2xl font-medium text-ink">
-                          {item.title}
-                        </h3>
-                        <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                          {item.summary}
-                        </p>
-
-                        <ReadMore forceOpen={showDetails ? true : undefined}>
-                          <ul className="space-y-1.5">
-                            {item.details.map((d) => (
-                              <li key={d}>• {d}</li>
-                            ))}
-                          </ul>
-                        </ReadMore>
-
-                        <div className="mt-auto pt-4">
-                          <Link
-                            href={item.href}
-                            className="inline-flex items-center gap-1.5 text-sm font-medium text-accent transition-colors hover:text-accentDark"
-                          >
-                            <span>{item.ctaLabel}</span>
-                            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                          </Link>
-                        </div>
-                      </div>
-                    </article>
-                  </VelocityTilt>
-                );
-              })}
-            </div>
-          )}
-        </SkeletonHandoff>
-      </section>
+      {/* IMAGE, ETIQUETTE, TRAINING AREAS & PARTICIPANT FEEDBACK */}
+      <TrainingHighlightsSection />
 
       {/* COMPLETE THE LOOK (SHOWN ONLY WHEN ADMIN HAS POSTED REAL AFFILIATE LINKS) */}
       {affiliateProducts.length > 0 && (
@@ -619,17 +371,35 @@ export function HomeClient({ affiliateProducts }: HomeClientProps) {
               <div className="flex h-full flex-col justify-between rounded-2xl border border-line bg-surface p-7 sm:p-8">
                 <div>
                   <p className="text-xs font-medium uppercase tracking-[0.16em] text-accent">
-                    Personal Help
+                    Let&apos;s plan your session
                   </p>
                   <h2 className="mt-2 font-serif text-3xl font-medium text-ink">
                     Ready to talk with Regina?
                   </h2>
                   <p className="mt-2.5 text-base leading-relaxed text-muted">
-                    Press and hold the button below to open the booking form
-                    {savedIds.some((id) => id.startsWith('svc-'))
-                      ? ' with your saved service pre-selected.'
-                      : ' for a consultation or workshop inquiry.'}
+                    Share your team&apos;s goals or styling needs and Regina
+                    will tailor the session to you.
                   </p>
+                  <div className="mt-4 flex flex-col gap-2 text-sm text-ink">
+                    <a
+                      href="tel:+918976292025"
+                      className="inline-flex items-center gap-2 hover:text-accent"
+                    >
+                      <Phone className="h-4 w-4 text-accent" />
+                      <span>+91 8976292025</span>
+                    </a>
+                    <a
+                      href="mailto:regina.imgc@gmail.com"
+                      className="inline-flex items-center gap-2 hover:text-accent"
+                    >
+                      <Mail className="h-4 w-4 text-accent" />
+                      <span>regina.imgc@gmail.com</span>
+                    </a>
+                    <p className="inline-flex items-center gap-2 text-muted">
+                      <MapPin className="h-4 w-4 text-accent" />
+                      <span>Mumbai, Maharashtra · Online &amp; in-person</span>
+                    </p>
+                  </div>
                 </div>
 
                 <div className="mt-7">

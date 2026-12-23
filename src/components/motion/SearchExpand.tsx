@@ -36,9 +36,9 @@ export function SearchExpand({
     <motion.div
       layout
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-      className={`relative inline-flex h-10 items-center overflow-hidden rounded-full border bg-surface transition-colors ${
+      className={`relative inline-flex h-10 max-w-full items-center overflow-hidden rounded-full border bg-surface transition-colors ${
         expanded
-          ? 'w-64 border-accent sm:w-72'
+          ? 'w-[min(17rem,calc(100vw-2rem))] border-accent sm:w-72'
           : 'w-10 border-line hover:border-accent'
       } ${className}`}
     >

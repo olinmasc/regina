@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isAdminAuthenticated } from '@/lib/auth';
 import { createProduct, getAllProducts } from '@/lib/db';
+import { ALL_BODY_SHAPE_IDS } from '@/lib/body-shapes';
 import { AestheticVibe, BodyType, ProductCategory } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -18,17 +19,7 @@ const productSchema = z.object({
     'Bag',
     'Jewelry',
   ]),
-  bodyTypes: z
-    .array(
-      z.enum([
-        'hourglass',
-        'pear',
-        'inverted_triangle',
-        'rectangle',
-        'apple',
-      ])
-    )
-    .min(1),
+  bodyTypes: z.array(z.enum(ALL_BODY_SHAPE_IDS)).min(1),
   aestheticTags: z
     .array(
       z.enum([

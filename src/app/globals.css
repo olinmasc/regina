@@ -7,18 +7,27 @@
   --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
-html {
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
   background-color: #faf8f5;
   color: #1f1f1f;
   font-size: 16px;
 }
 
 body {
-  background-color: #faf8f5;
-  color: #1f1f1f;
   font-family: var(--font-sans), system-ui, sans-serif;
-  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 h1,

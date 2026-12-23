@@ -33,6 +33,7 @@ import { ButtonToProgress, ToggleSquash } from '@/components/motion';
 interface StepUploadClothesProps {
   garments: DetectedGarment[];
   onChangeGarments: React.Dispatch<React.SetStateAction<DetectedGarment[]>>;
+  onClearCloset?: () => void;
   onBack: () => void;
   onGetOutfits: () => void;
   loadingOutfits: boolean;
@@ -41,6 +42,7 @@ interface StepUploadClothesProps {
 export function StepUploadClothes({
   garments,
   onChangeGarments,
+  onClearCloset,
   onBack,
   onGetOutfits,
   loadingOutfits,
@@ -375,6 +377,25 @@ export function StepUploadClothes({
           photo works best
         </p>
       </div>
+
+      {garments.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/25 bg-blush/40 px-4 py-2.5 text-sm">
+          <p className="text-ink">
+            Saved on this device ({garments.length} item
+            {garments.length === 1 ? '' : 's'}) — try different occasions
+            anytime.
+          </p>
+          {onClearCloset && (
+            <button
+              type="button"
+              onClick={onClearCloset}
+              className="text-xs font-medium text-accent underline underline-offset-2 hover:text-accentDark"
+            >
+              Clear closet
+            </button>
+          )}
+        </div>
+      )}
 
       {globalNotice && (
         <div className="rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted">

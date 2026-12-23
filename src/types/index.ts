@@ -1,9 +1,18 @@
+export type StyleGender = 'women' | 'men';
+
+export type ColourUndertone = 'warm' | 'cool' | 'neutral';
+
 export type BodyShape =
   | 'hourglass'
   | 'pear'
   | 'inverted_triangle'
   | 'rectangle'
-  | 'apple';
+  | 'apple'
+  | 'trapezoid'
+  | 'male_inverted_triangle'
+  | 'male_rectangle'
+  | 'male_triangle'
+  | 'oval';
 
 export type BodyType = BodyShape;
 
@@ -21,15 +30,21 @@ export type IndianWearType =
   | 'Salwar / Churidar'
   | 'Dupatta'
   | 'Blouse / Choli'
-  | 'Ethnic Jacket';
+  | 'Ethnic Jacket'
+  | 'Sherwani'
+  | 'Nehru Jacket / Bandhgala'
+  | 'Pyjama / Dhoti';
 
 export type WesternWearType =
   | 'Shirt / Top'
   | 'T-Shirt'
+  | 'Polo Shirt'
   | 'Trousers / Pants'
   | 'Jeans'
+  | 'Shorts'
   | 'Skirt'
   | 'Dress'
+  | 'Suit / Tuxedo'
   | 'Blazer / Jacket'
   | 'Sweater / Cardigan'
   | 'Shoes'
@@ -106,6 +121,7 @@ export interface DetectedGarment {
 
 export interface BodyShapeGuide {
   id: BodyShape;
+  gender: StyleGender;
   name: string;
   shortLine: string;
   summary: string;
@@ -130,6 +146,7 @@ export interface StylistResultPayload {
   missingMessage?: string;
   missingItems?: string[];
   outfits: OutfitResult[];
+  undertone?: ColourUndertone;
   note?: string;
 }
 

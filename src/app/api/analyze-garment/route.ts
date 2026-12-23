@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
     const ai = new GoogleGenAI({ apiKey });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       contents: [
         {
           role: 'user',
@@ -104,8 +104,8 @@ export async function POST(req: NextRequest) {
 Rules:
 1. If the photo is NOT clothing, footwear, a bag, or an accessory (for example: a mug, room, food, document, car, screenshot, pet, or landscape), set "isClothing": false and explain plainly in "clarityMessage".
 2. If the photo is too dark, very blurry, heavily cropped, or shows multiple messy overlapping clothes where one main item cannot be clearly seen, set "isClear": false and ask the user for a clearer photo in "clarityMessage".
-3. Support Indian wear accurately: distinguish Saree, Kurta, Lehenga, Salwar / Churidar, Dupatta, Blouse / Choli, Ethnic Jacket.
-4. Support Western wear accurately: Shirt / Top, T-Shirt, Trousers / Pants, Jeans, Skirt, Dress, Blazer / Jacket, Sweater / Cardigan, Shoes, Bag, Jewelry / Accessory.
+3. Support Indian wear accurately (both women's and men's): distinguish Saree, Kurta, Lehenga, Salwar / Churidar, Dupatta, Blouse / Choli, Ethnic Jacket, Sherwani, Nehru Jacket / Bandhgala, Pyjama / Dhoti.
+4. Support Western wear accurately (both women's and men's): Shirt / Top, T-Shirt, Polo Shirt, Trousers / Pants, Jeans, Shorts, Skirt, Dress, Suit / Tuxedo, Blazer / Jacket, Sweater / Cardigan, Shoes, Bag, Jewelry / Accessory.
 5. Report the main visible colour (plain English, e.g. "Navy", "Maroon", "Ivory", "Mustard"), pattern, likely fabric (say "Unknown" if you cannot tell), and formality ("Casual", "Smart Casual", "Work / Formal", or "Festive / Evening").
 6. Write a short plain-English "shortName" (2 to 4 words, e.g. "Maroon Silk Saree" or "White Cotton Shirt").`,
             },

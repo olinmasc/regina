@@ -15,6 +15,7 @@ import {
   VelocityTilt,
 } from '@/components/motion';
 import { ReadMore } from '@/components/ui/ReadMore';
+import { ClientLogos } from '@/components/home/ClientLogos';
 
 type CategoryFilter = 'All' | WorkshopCategory;
 
@@ -181,6 +182,8 @@ export function WorkshopsClient() {
           </div>
         )}
       </SkeletonHandoff>
+
+      <ClientLogos compact />
     </section>
   );
 }

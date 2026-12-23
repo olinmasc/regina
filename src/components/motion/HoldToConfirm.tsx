@@ -120,7 +120,7 @@ export function HoldToConfirm({
         }
       }}
       aria-label={label}
-      className={`relative inline-flex select-none items-center justify-center overflow-hidden rounded-full px-6 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 ${baseStyles} ${className}`}
+      className={`relative inline-flex max-w-full select-none items-center justify-center overflow-hidden rounded-full px-5 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-50 sm:px-6 ${baseStyles} ${className}`}
       style={{ touchAction: 'none' }}
     >
       {/* Liquid sweep progress layer */}

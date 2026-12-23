@@ -41,7 +41,7 @@ export function PreloaderCurtain() {
         initial={{ x: '0%' }}
         animate={{ x: phase === 'splitting' ? '-100%' : '0%' }}
         transition={{ duration: 0.72, ease: [0.76, 0, 0.24, 1] }}
-        className="h-full w-1/2 border-r border-accent/40 bg-accentDark"
+        className="h-[100dvh] w-1/2 border-r border-accent/40 bg-accentDark"
       />
 
       {/* Right vertical curtain */}
@@ -49,7 +49,7 @@ export function PreloaderCurtain() {
         initial={{ x: '0%' }}
         animate={{ x: phase === 'splitting' ? '100%' : '0%' }}
         transition={{ duration: 0.72, ease: [0.76, 0, 0.24, 1] }}
-        className="h-full w-1/2 border-l border-accent/40 bg-accentDark"
+        className="h-[100dvh] w-1/2 border-l border-accent/40 bg-accentDark"
       />
 
       {/* Circular RP Monogram centerpiece */}

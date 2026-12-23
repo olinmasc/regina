@@ -7,6 +7,7 @@ import {
 } from '@/lib/db';
 import { generateClosetOutfits } from '@/lib/stylist-engine';
 import {
+  ALL_BODY_SHAPE_IDS,
   ALL_ITEM_TYPES,
   deriveSlotAndCulture,
   FORMALITY_OPTIONS,
@@ -15,24 +16,22 @@ import {
 import {
   AffiliateProduct,
   BodyShape,
+  ColourUndertone,
   DetectedGarment,
   FormalityLevel,
   GarmentItemType,
   GarmentPattern,
   OccasionType,
   ProductCategory,
+  StyleGender,
 } from '@/types';
 
 export const maxDuration = 60;
 
 const styleRequestSchema = z.object({
-  bodyShape: z.enum([
-    'hourglass',
-    'pear',
-    'inverted_triangle',
-    'rectangle',
-    'apple',
-  ]),
+  gender: z.enum(['women', 'men']).optional(),
+  undertone: z.enum(['warm', 'cool', 'neutral']).optional(),
+  bodyShape: z.enum(ALL_BODY_SHAPE_IDS),
   occasion: z.enum([
     'Office / Work',
     'Casual / Everyday',
@@ -156,7 +155,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { bodyShape, occasion, garments } = parsed.data;
+    const { gender, undertone, bodyShape, occasion, garments } = parsed.data;
 
     const normalized: DetectedGarment[] = garments.map((g) => {
       const itemType = g.itemType as GarmentItemType;
@@ -180,6 +179,8 @@ export async function POST(req: NextRequest) {
     });
 
     const result = await generateClosetOutfits({
+      gender: gender as StyleGender | undefined,
+      undertone: undertone as ColourUndertone | undefined,
       bodyShape: bodyShape as BodyShape,
       occasion: occasion as OccasionType,
       garments: normalized,

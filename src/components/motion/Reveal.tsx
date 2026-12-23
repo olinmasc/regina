@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useScroll, useTransform } from 'framer-motion';
 
 const EDITORIAL_EASE = [0.22, 1, 0.36, 1] as const;
@@ -124,6 +124,20 @@ export function ParallaxFrame({
   offset?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [enabled, setEnabled] = useState(false);
+
+  useEffect(() => {
+    const check = () => {
+      const ok =
+        window.matchMedia('(min-width: 768px)').matches &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setEnabled(ok);
+    };
+    check();
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ['start end', 'end start'],
@@ -132,7 +146,7 @@ export function ParallaxFrame({
 
   return (
     <div ref={ref} className={className}>
-      <motion.div style={{ y }}>{children}</motion.div>
+      {enabled ? <motion.div style={{ y }}>{children}</motion.div> : children}
     </div>
   );
 }

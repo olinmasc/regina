@@ -51,7 +51,7 @@ export function ButtonToProgress({
       onClick={onClick}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
       whileTap={!disabled && status === 'idle' ? { scale: 0.97 } : undefined}
-      className={`relative inline-flex min-h-[46px] min-w-[168px] items-center justify-center overflow-hidden rounded-full border px-7 py-3 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 ${bgClass} ${className}`}
+      className={`relative inline-flex min-h-[46px] max-w-full min-w-[152px] items-center justify-center overflow-hidden rounded-full border px-6 py-3 text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 sm:min-w-[168px] sm:px-7 ${bgClass} ${className}`}
     >
       {/* Progress fill track while loading */}
       {isBusy && (

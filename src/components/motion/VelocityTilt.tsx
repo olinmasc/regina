@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 
 interface VelocityTiltProps {
@@ -19,6 +19,22 @@ export function VelocityTilt({
   const ref = useRef<HTMLDivElement>(null);
   const lastRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const idleTimerRef = useRef<number | null>(null);
+  const [isDesktopFine, setIsDesktopFine] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia(
+      '(pointer: fine) and (hover: hover) and (min-width: 768px)'
+    );
+    const rm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setIsDesktopFine(mq.matches && !rm.matches);
+    update();
+    mq.addEventListener('change', update);
+    rm.addEventListener('change', update);
+    return () => {
+      mq.removeEventListener('change', update);
+      rm.removeEventListener('change', update);
+    };
+  }, []);
 
   const rotateX = useMotionValue(0);
   const rotateY = useMotionValue(0);
@@ -98,6 +114,10 @@ export function VelocityTilt({
     rotateY.set(0);
     glareOpacity.set(0);
   };
+
+  if (!isDesktopFine) {
+    return <div className={className}>{children}</div>;
+  }
 
   return (
     <div style={{ perspective: 950 }} className={className}>

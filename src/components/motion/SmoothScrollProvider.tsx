@@ -36,8 +36,13 @@ export function SmoothScrollProvider({
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isDesktopFine =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(pointer: fine)').matches &&
+      window.matchMedia('(min-width: 768px)').matches;
 
-    if (prefersReduced) return;
+    // Keep native touch scrolling on mobile/tablet so animations and text never jitter
+    if (prefersReduced || !isDesktopFine) return;
 
     const lenis = new Lenis({
       duration: 1.1,

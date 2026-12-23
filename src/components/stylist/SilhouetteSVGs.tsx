@@ -25,6 +25,7 @@ export function SilhouetteSVG({
     >
       <circle cx="40" cy="14" r="5" stroke={stroke} strokeWidth="1.6" />
 
+      {/* Women's body shapes */}
       {type === 'hourglass' && (
         <>
           <path
@@ -84,6 +85,75 @@ export function SilhouetteSVG({
           <ellipse
             cx="40"
             cy="58"
+            rx="16"
+            ry="18"
+            stroke={accent}
+            strokeWidth="1.2"
+            strokeDasharray="3 3"
+          />
+        </>
+      )}
+
+      {/* Men's body shapes */}
+      {type === 'trapezoid' && (
+        <>
+          <path
+            d="M17 28 L63 28 L55 68 L52 114 L43 114 L40 80 L37 114 L28 114 L25 68 Z"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <line x1="24" y1="62" x2="56" y2="62" stroke={accent} strokeWidth="1.3" />
+        </>
+      )}
+
+      {type === 'male_inverted_triangle' && (
+        <>
+          <path
+            d="M12 28 L68 28 L52 68 L49 114 L42 114 L40 82 L38 114 L31 114 L28 68 Z"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <line x1="15" y1="33" x2="65" y2="33" stroke={accent} strokeWidth="1.3" />
+        </>
+      )}
+
+      {type === 'male_rectangle' && (
+        <>
+          <path
+            d="M23 28 L57 28 L56 68 L54 114 L44 114 L40 82 L36 114 L26 114 L24 68 Z"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <line x1="24" y1="62" x2="56" y2="62" stroke={accent} strokeWidth="1.3" />
+        </>
+      )}
+
+      {type === 'male_triangle' && (
+        <>
+          <path
+            d="M25 28 L55 28 L62 70 L56 114 L45 114 L40 84 L35 114 L24 114 L18 70 Z"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <line x1="20" y1="68" x2="60" y2="68" stroke={accent} strokeWidth="1.3" />
+        </>
+      )}
+
+      {type === 'oval' && (
+        <>
+          <path
+            d="M24 28 C34 25, 46 25, 56 28 C66 44, 66 68, 56 82 L52 114 L43 114 L40 86 L37 114 L28 114 L24 82 C14 68, 14 44, 24 28 Z"
+            stroke={stroke}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <ellipse
+            cx="40"
+            cy="56"
             rx="16"
             ry="18"
             stroke={accent}

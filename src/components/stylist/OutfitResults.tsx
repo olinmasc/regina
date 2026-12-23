@@ -1,14 +1,29 @@
 'use client';
 
-import React from 'react';
-import { AlertCircle, ExternalLink, RotateCcw, ShoppingBag } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  Download,
+  ExternalLink,
+  RotateCcw,
+  Share2,
+  ShoppingBag,
+} from 'lucide-react';
 import {
   BodyShape,
+  ColourUndertone,
   DetectedGarment,
   OccasionType,
+  StyleGender,
   StylistResultPayload,
 } from '@/types';
 import { BODY_SHAPE_GUIDES } from '@/lib/body-shapes';
+import { UNDERTONE_GUIDES } from '@/lib/colour-finder';
+import {
+  downloadOutfitCard,
+  shareOutfitCard,
+} from '@/lib/outfit-card-export';
 import { useSavedItems } from '@/lib/use-saved-items';
 import {
   HoldToConfirm,
@@ -20,6 +35,8 @@ import {
 import { ReadMore } from '@/components/ui/ReadMore';
 
 interface OutfitResultsProps {
+  gender?: StyleGender;
+  undertone?: ColourUndertone | null;
   bodyShape: BodyShape;
   occasion: OccasionType;
   garments: DetectedGarment[];
@@ -29,6 +46,8 @@ interface OutfitResultsProps {
 }
 
 export function OutfitResults({
+  gender,
+  undertone,
   bodyShape,
   occasion,
   garments,
@@ -36,8 +55,19 @@ export function OutfitResults({
   onEditClothes,
   onStartOver,
 }: OutfitResultsProps) {
-  const shapeName = BODY_SHAPE_GUIDES[bodyShape].name;
+  const shapeGuide = BODY_SHAPE_GUIDES[bodyShape];
+  const shapeName = shapeGuide.name;
+  const resolvedGender = gender ?? shapeGuide.gender;
+  const activeTone = undertone ?? result.undertone ?? null;
+  const toneLabel = activeTone ? UNDERTONE_GUIDES[activeTone].label : null;
+  const subtitle = `${shapeName} (${resolvedGender === 'men' ? 'Men' : 'Women'})${
+    toneLabel ? ` · ${toneLabel} palette` : ''
+  } · ${occasion}`;
+
   const { isSaved, toggleSaved } = useSavedItems();
+  const [exportStatus, setExportStatus] = useState<
+    Record<string, 'busy' | 'saved' | 'shared'>
+  >({});
   const garmentById = new Map<string, DetectedGarment>();
   for (const g of garments) garmentById.set(g.id, g);
 
@@ -50,9 +80,7 @@ export function OutfitResults({
               ? `${result.outfits.length} outfit${result.outfits.length === 1 ? '' : 's'} from your closet`
               : 'Need a few more clothes'}
           </h2>
-          <p className="mt-1 text-sm text-muted">
-            {shapeName} body shape · {occasion}
-          </p>
+          <p className="mt-1 text-sm text-muted">{subtitle}</p>
         </div>
 
         <div className="flex flex-wrap gap-2.5">
@@ -168,6 +196,100 @@ export function OutfitResults({
                 <p className="mt-4 text-base leading-relaxed text-ink">
                   {outfit.reason}
                 </p>
+
+                {/* Save / Share Branded Outfit Card */}
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={exportStatus[outfit.id] === 'busy'}
+                    onClick={async () => {
+                      setExportStatus((prev) => ({ ...prev, [outfit.id]: 'busy' }));
+                      try {
+                        await downloadOutfitCard({
+                          outfitTitle: outfit.title,
+                          subtitle,
+                          reason: outfit.reason,
+                          stylingTip: outfit.stylingTip,
+                          items,
+                        });
+                        setExportStatus((prev) => ({ ...prev, [outfit.id]: 'saved' }));
+                        window.setTimeout(() => {
+                          setExportStatus((prev) => {
+                            const next = { ...prev };
+                            delete next[outfit.id];
+                            return next;
+                          });
+                        }, 2000);
+                      } catch {
+                        setExportStatus((prev) => {
+                          const next = { ...prev };
+                          delete next[outfit.id];
+                          return next;
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-line bg-cream px-4 py-2 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-50"
+                  >
+                    {exportStatus[outfit.id] === 'saved' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-700" />
+                        <span>Card saved</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Save Card</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={exportStatus[outfit.id] === 'busy'}
+                    onClick={async () => {
+                      setExportStatus((prev) => ({ ...prev, [outfit.id]: 'busy' }));
+                      try {
+                        const mode = await shareOutfitCard({
+                          outfitTitle: outfit.title,
+                          subtitle,
+                          reason: outfit.reason,
+                          stylingTip: outfit.stylingTip,
+                          items,
+                        });
+                        setExportStatus((prev) => ({
+                          ...prev,
+                          [outfit.id]: mode === 'shared' ? 'shared' : 'saved',
+                        }));
+                        window.setTimeout(() => {
+                          setExportStatus((prev) => {
+                            const next = { ...prev };
+                            delete next[outfit.id];
+                            return next;
+                          });
+                        }, 2000);
+                      } catch {
+                        setExportStatus((prev) => {
+                          const next = { ...prev };
+                          delete next[outfit.id];
+                          return next;
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-accentDark disabled:opacity-50"
+                  >
+                    {exportStatus[outfit.id] === 'shared' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Shared</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-3.5 w-3.5" />
+                        <span>Share Outfit</span>
+                      </>
+                    )}
+                  </button>
+                </div>
 
                 {/* Complete the Look — Only real affiliate links posted by Admin */}
                 {outfit.affiliatePicks && outfit.affiliatePicks.length > 0 && (

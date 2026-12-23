@@ -8,9 +8,9 @@ import type { ProgressButtonStatus } from '@/components/motion';
 
 const SERVICE_OPTIONS = [
   '1-on-1 Personal Styling',
-  'Wardrobe Review',
+  'Wardrobe Auditing & Capsule Wardrobe',
   'Corporate & College Workshops',
-  'Online Styling Session',
+  'Online Styling & Coaching Session',
   'General Question',
 ];
 
