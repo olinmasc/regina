@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { createConsultation } from '@/lib/db';
+import { createConsultation, updateConsultationNotification } from '@/lib/db';
+import { notifyClientOfConsultation } from '@/lib/notifications';
 
 const consultationSchema = z.object({
   name: z.string().min(2, 'Name is required').max(120),
@@ -35,7 +36,16 @@ export async function POST(req: NextRequest) {
       notes: parsed.data.notes || '',
     });
 
-    return NextResponse.json({ booking }, { status: 201 });
+    const origin = req.headers.get('origin') || req.nextUrl.origin;
+    const notification = await notifyClientOfConsultation(booking, origin);
+
+    if (notification.sent && notification.channels.length > 0) {
+      const label = notification.channels.join(', ');
+      updateConsultationNotification(booking.id, label);
+      booking.notifiedVia = label;
+    }
+
+    return NextResponse.json({ booking, notification }, { status: 201 });
   } catch (err) {
     console.error('[POST /api/consultations]', err);
     return NextResponse.json(

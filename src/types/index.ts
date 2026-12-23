@@ -207,6 +207,7 @@ export interface ConsultationBooking {
   service: string;
   preferredDate: string;
   notes: string;
+  notifiedVia?: string;
   createdAt: string;
 }
 

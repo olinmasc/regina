@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, LogOut, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Bell, LogOut, Mail, MessageCircle, RefreshCw } from 'lucide-react';
 import { AffiliateProduct, AnalyticsSummary } from '@/types';
 import { AdminLogin } from '@/components/admin/AdminLogin';
 import { AnalyticsDashboard } from '@/components/admin/AnalyticsDashboard';
@@ -167,27 +167,64 @@ export default function AdminPage() {
                   No consultation messages yet.
                 </div>
               ) : (
-                analytics.recentConsultations.map((c) => (
-                  <div
-                    key={c.id}
-                    className="rounded-2xl border border-line bg-surface p-5"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h2 className="font-serif text-xl text-ink">{c.name}</h2>
-                      <span className="rounded-full bg-blush px-3 py-0.5 text-xs font-medium text-accent">
-                        {c.service}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm text-muted">
-                      {c.email} · {c.phone} · Preferred: {c.preferredDate}
-                    </p>
-                    {c.notes && (
-                      <p className="mt-3 border-t border-line pt-3 text-sm text-ink">
-                        {c.notes}
+                analytics.recentConsultations.map((c) => {
+                  const digits = c.phone.replace(/[^\d]/g, '');
+                  const waNumber =
+                    digits.length === 10
+                      ? `91${digits}`
+                      : digits.length >= 11
+                        ? digits
+                        : '';
+                  return (
+                    <div
+                      key={c.id}
+                      className="rounded-2xl border border-line bg-surface p-5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-serif text-xl text-ink">{c.name}</h2>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {c.notifiedVia && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                              <Bell className="h-3 w-3" />
+                              <span>Notified: {c.notifiedVia}</span>
+                            </span>
+                          )}
+                          <span className="rounded-full bg-blush px-3 py-0.5 text-xs font-medium text-accent">
+                            {c.service}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-1 text-sm text-muted">
+                        {c.email} · {c.phone} · Preferred: {c.preferredDate}
                       </p>
-                    )}
-                  </div>
-                ))
+                      {c.notes && (
+                        <p className="mt-3 border-t border-line pt-3 text-sm text-ink">
+                          {c.notes}
+                        </p>
+                      )}
+                      <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                        <a
+                          href={`mailto:${c.email}?subject=${encodeURIComponent(`Re: ${c.service} — Regina Pinto`)}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-cream px-3.5 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          <span>Reply via Email</span>
+                        </a>
+                        {waNumber && (
+                          <a
+                            href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi ${c.name}, thank you for reaching out about ${c.service}.`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accentDark"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" />
+                            <span>Reply on WhatsApp</span>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
               )}
             </div>
           )}

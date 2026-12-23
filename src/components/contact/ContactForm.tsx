@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Check } from 'lucide-react';
+import { Check, MessageCircle } from 'lucide-react';
 import { ButtonToProgress } from '@/components/motion';
 import type { ProgressButtonStatus } from '@/components/motion';
 
@@ -30,6 +30,13 @@ export function ContactForm() {
   const [submitStatus, setSubmitStatus] =
     useState<ProgressButtonStatus>('idle');
   const [submitted, setSubmitted] = useState(false);
+  const [lastBooking, setLastBooking] = useState<{
+    name: string;
+    service: string;
+    preferredDate: string;
+    notes: string;
+    phone: string;
+  } | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -64,7 +71,15 @@ export function ContactForm() {
         window.setTimeout(() => setSubmitStatus('idle'), 1400);
       } else {
         setSubmitStatus('success');
+        const summary = {
+          name,
+          service,
+          preferredDate: preferredDate || 'Flexible',
+          notes,
+          phone: phone.trim(),
+        };
         window.setTimeout(() => {
+          setLastBooking(summary);
           setSubmitted(true);
           setSubmitStatus('idle');
           setName('');
@@ -84,6 +99,12 @@ export function ContactForm() {
   };
 
   if (submitted) {
+    const waMessage = lastBooking
+      ? `Hi Regina, I'm ${lastBooking.name}. I just sent an inquiry for "${lastBooking.service}" (Preferred date: ${lastBooking.preferredDate})${
+          lastBooking.notes ? ` — ${lastBooking.notes}` : '.'
+        }`
+      : `Hi Regina, I just submitted a booking request on your website.`;
+
     return (
       <div className="rounded-2xl border border-line bg-surface p-8 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent text-white">
@@ -91,16 +112,28 @@ export function ContactForm() {
         </div>
         <h2 className="mt-4 font-serif text-3xl text-ink">Message sent</h2>
         <p className="mt-2 text-base text-muted">
-          Thank you for reaching out about <strong>{service}</strong>. Regina
-          will get back to you soon.
+          Thank you for reaching out about{' '}
+          <strong>{lastBooking?.service || service}</strong>. Regina has been
+          notified and will get back to you soon.
         </p>
-        <button
-          type="button"
-          onClick={() => setSubmitted(false)}
-          className="mt-6 rounded-full border border-line px-6 py-2.5 text-sm font-medium text-ink hover:border-accent"
-        >
-          Send another message
-        </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href={`https://wa.me/918976292025?text=${encodeURIComponent(waMessage)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accentDark"
+          >
+            <MessageCircle className="h-4 w-4" />
+            <span>Also send via WhatsApp</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => setSubmitted(false)}
+            className="rounded-full border border-line px-6 py-2.5 text-sm font-medium text-ink hover:border-accent"
+          >
+            Send another message
+          </button>
+        </div>
       </div>
     );
   }

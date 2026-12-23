@@ -300,6 +300,17 @@ export function createConsultation(input: {
   return booking;
 }
 
+export function updateConsultationNotification(
+  id: string,
+  notifiedVia: string
+): void {
+  const store = getStore();
+  const booking = store.consultations.find((c) => c.id === id);
+  if (!booking) return;
+  booking.notifiedVia = notifiedVia;
+  saveStore(store);
+}
+
 export function getAnalyticsSummary(): AnalyticsSummary {
   const store = getStore();
   const categoryCounts = new Map<string, number>();
