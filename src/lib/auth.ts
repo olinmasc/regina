@@ -4,7 +4,10 @@ import { cookies } from 'next/headers';
 export const ADMIN_COOKIE_NAME = 'rp_admin_session';
 
 export function getAdminPassword(): string {
-  return process.env.ADMIN_PASSWORD || 'regina2026';
+  const raw = process.env.ADMIN_PASSWORD;
+  if (!raw) return 'regina2026';
+  const trimmed = raw.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+  return trimmed || 'regina2026';
 }
 
 function getSigningSecret(): string {
@@ -52,7 +55,7 @@ export function verifyAdminSessionToken(token: string | undefined): boolean {
 
 export function verifyAdminPassword(candidate: string): boolean {
   const expected = getAdminPassword();
-  const a = Buffer.from(candidate, 'utf8');
+  const a = Buffer.from(candidate.trim(), 'utf8');
   const b = Buffer.from(expected, 'utf8');
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);

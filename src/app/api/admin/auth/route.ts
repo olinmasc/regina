@@ -7,6 +7,8 @@ import {
   verifyAdminPassword,
 } from '@/lib/auth';
 
+export const dynamic = 'force-dynamic';
+
 const loginSchema = z.object({
   password: z.string().min(1),
 });
@@ -29,7 +31,7 @@ export async function POST(req: NextRequest) {
 
     if (!verifyAdminPassword(parsed.data.password)) {
       return NextResponse.json(
-        { error: 'Incorrect atelier passphrase.' },
+        { error: 'Incorrect password.' },
         { status: 401 }
       );
     }
